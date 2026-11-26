@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cloakbrowser-use"
+version = "0.1.0"
+description = "Agent-friendly CLI and Python SDK wrapper around CloakBrowser (stealth Playwright Chromium)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "inkOrCloud", email = "inkorcloud@outlook.com" },
+]
+dependencies = [
+    "cloakbrowser",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8",
+]
+
+[project.urls]
+Homepage = "https://github.com/inkOrCloud/cloakbrowser-use"
+Repository = "https://github.com/inkOrCloud/cloakbrowser-use"
+Upstream = "https://github.com/CloakHQ/CloakBrowser"
+
+[project.scripts]
+cloakbrowser-use = "cloakbrowser_use.cli:main"
+cbu = "cloakbrowser_use.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cloakbrowser_use"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
