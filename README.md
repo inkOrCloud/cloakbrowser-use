@@ -2,15 +2,23 @@
 
 An AI-agent-friendly CLI and Python SDK wrapper around [CloakBrowser](https://github.com/CloakHQ/CloakBrowser)'s Playwright Python SDK.
 
-`cloakbrowser-use` aims to make stealth Chromium browser sessions easy for LLM agents and automation scripts to drive, inspect, and reuse without boilerplate.
+`cloakbrowser-use` uses a **two-layer architecture** (**Interaction Layer** + **Service Layer**) connected by a shared **Protocol** contract and a session mechanism that binds every session to a **single persistent CDP connection**.
 
-## Planned Capabilities
+## Architecture
 
-- **Ephemeral & Persistent Stealth Sessions**: Unified `SessionConfig`, `BrowserSession`, and `AsyncBrowserSession` wrapping `launch` / `launch_persistent_context` (and async equivalents).
-- **Accessibility & Element-Ref Snapshots**: Compact, agent-oriented page state and interactive element references (`@e1`, `@e2`, ...).
-- **Structured `--json` CLI Actions**: Scriptable commands (`cloakbrowser-use` / `cbu`) returning machine-readable JSON for tool-calling agents.
-- **Long-Lived Session Daemon**: Reuse running browser contexts across multiple CLI calls to preserve tabs, cookies, and login state.
-- **Sync & Async Python SDK**: Clean context-managed interfaces built directly on top of CloakBrowser.
+- **`cloakbrowser_use.protocol`**: Pure stdlib data contracts (`ActionRequest`, `ActionResponse`, `ErrorDetail`, `SessionConfig`, `SessionSummary`, `DaemonStatus`, `ErrorCode`). Zero browser dependencies.
+- **`cloakbrowser_use.interaction`**: Agent-facing CLI (`cloakbrowser-use` / `cbu`), sync/async SDK clients (`AgentClient` / `AsyncAgentClient`), concise & `--json` formatters, and `ServiceTransport` (`UnixSocketTransport` and `InProcessTransport`). Zero `cloakbrowser` or `playwright` imports.
+- **`cloakbrowser_use.service`**: Long-lived execution runtime (`BrowserService`), `SessionManager`, extensible `ActionRouter`, `CloakBrowserDriver` (supporting `launch_shared`, `launch_isolated`, and external `cdp` attachment), and local `asyncio` Unix Domain Socket NDJSON daemon (`DaemonServer`).
+
+## Session & Single-CDP Connection Model
+
+Each `session_id` (defaulting to `"default"`) owns an **independent persistent CDP connection** (`connection_id`) and an `asyncio.Lock` serializing concurrent actions on that session. Three connection modes are supported:
+
+- **`launch_shared` (default)**: Sessions with compatible launch flags share one Chromium process (`browser_id`), while each session runs in an isolated `BrowserContext` with its own `connection_id`. Closing a session closes only its context/CDP session and keeps the shared Chromium process alive until daemon shutdown.
+- **`launch_isolated`**: Each session launches a dedicated Chromium process (`browser_id`) and independent CDP connection (`connection_id`), supporting persistent `--profile` (`user_data_dir`) directories. Closing the session terminates its Chromium process.
+- **`cdp`**: Attaches to an external browser via `connect_over_cdp` (`--cdp-url`); closing the session disconnects without terminating the external browser.
+
+By default (Policy A), calling page/CDP actions without an explicit `session create` automatically creates and reuses the `"default"` session.
 
 ## Quick Start
 
@@ -21,32 +29,57 @@ uv venv
 uv pip install -e ".[dev]"
 ```
 
-### Using `pip`
+### Verify Environment
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-```
-
-### Verify Installation
-
-```bash
-cloakbrowser-use info --json
+cbu info --json
 # or
 python -m cloakbrowser_use info --json
 ```
 
-### Basic SDK Usage
+### CLI Examples
+
+```bash
+# Start / inspect / stop background service daemon
+cbu daemon start --json
+cbu daemon status --json
+cbu daemon stop --json
+
+# Explicit session lifecycle (shared Chromium process by default, or isolated per-session process)
+cbu session create --session tab-a --mode launch_shared --json
+cbu session create --session work --mode launch_isolated --profile ./profiles/work --json
+cbu goto https://example.com --session work --json
+cbu page-info --session work --json
+cbu tab list --session work --json
+cbu tab create https://news.ycombinator.com --session work --json
+cbu tab switch t1 --session work --json
+cbu tab close t2 --session work --json
+cbu cdp Browser.getVersion --session work --json
+cbu session list --json
+cbu session close --session work --json
+```
+
+### Python SDK Usage
 
 ```python
-from cloakbrowser_use import BrowserSession, SessionConfig
+from cloakbrowser_use import AgentClient
 
-config = SessionConfig(headless=True, humanize=True)
-with BrowserSession(config) as session:
-    page = session.new_page()
-    page.goto("https://example.com")
-    print(page.title())
+# Connect to the local daemon (or use AgentClient.in_process() for embedded scripts)
+with AgentClient.connect() as client:
+    sess = client.session("explore")
+    sess.goto("https://example.com")
+    tab2 = sess.create_tab("https://example.org")
+    print(sess.list_tabs().data)
+    sess.switch_tab("t1")
+    print(sess.page_info().data)
+    sess.close()
+```
+
+### Lint & Format
+
+```bash
+ruff check .
+ruff format --check .
 ```
 
 ## Project Structure
@@ -60,11 +93,16 @@ with BrowserSession(config) as session:
 │   └── cloakbrowser_use/
 │       ├── __init__.py
 │       ├── __main__.py
-│       ├── cli.py
-│       ├── config.py
-│       └── session.py
+│       ├── protocol/
+│       ├── interaction/
+│       └── service/
 └── tests/
-    └── test_smoke.py
+    ├── fakes.py
+    ├── test_cli.py
+    ├── test_daemon_e2e.py
+    ├── test_protocol.py
+    ├── test_service.py
+    └── test_tabs.py
 ```
 
 ## License
