@@ -19,8 +19,11 @@
 | Build, scripts & lint config | `pyproject.toml` |
 | Shared protocol contracts | `src/cloakbrowser_use/protocol/` |
 | Page contracts & options | `src/cloakbrowser_use/protocol/page.py` |
+| Interaction contracts & options | `src/cloakbrowser_use/protocol/interaction.py` |
 | Service runtime, driver & daemon | `src/cloakbrowser_use/service/` |
 | Page inspection collectors | `src/cloakbrowser_use/service/page_inspector.py` |
+| Page interaction executors | `src/cloakbrowser_use/service/page_interactor.py` |
+| Per-tab JS dialog manager | `src/cloakbrowser_use/service/dialog_manager.py` |
 | Element ref registry | `src/cloakbrowser_use/service/element_refs.py` |
 | Agent SDK, transports & CLI | `src/cloakbrowser_use/interaction/` |
 | Test fakes | `tests/fakes.py` |
@@ -31,9 +34,10 @@
 - Add `# Copyright (c) 2026 inkOrCloud` and `# SPDX-License-Identifier: MIT` at the top of every Python file.
 - Register new agent capabilities on `ActionRouter` (`src/cloakbrowser_use/service/core_actions.py`) with `requires_session=True` so operations reuse the session's persistent CDP connection.
 - Use protocol option dataclasses (e.g., `SessionConfig`, `DomSnapshotOptions`, `AxTreeOptions`) for multi-option SDK and service APIs instead of long argument lists.
-- Never call CDP `Runtime.enable` on session connections; prefer `page.evaluate` or read-only CDP domains (`Page`, `DOM`, `Accessibility`), with single-shot `Runtime.evaluate` only as fallback.
-- Scope element refs (`e1` / `@e1` -> `backend_node_id`) per `tab_id` via `ElementRefRegistry`, and clear tab refs on navigation (`goto`), tab close, and session close.
-- Never pass `--remote-debugging-port` to `launch_shared` or `launch_isolated` sessions; use `mode="cdp"` (`connect_over_cdp`) for external CDP endpoints.
+- Never call CDP `Runtime.enable` on session connections; prefer `page.evaluate` or `Page`/`DOM`/`Accessibility` domains, with single-shot `Runtime.evaluate` / `Runtime.callFunctionOn` only as fallback.
+- Scope element refs (`e1` / `@e1` -> `backend_node_id`) per `tab_id` via `ElementRefRegistry`, and clear tab refs on navigation (`goto`, `back`/`forward`/`reload`, or `url_changed`), tab close, and session close.
+- Never pass `--remote-debugging-port` to `launch_shared` or `launch_isolated` sessions; use `mode="cdp"` (`connect_over_cdp`) for external endpoints, auto-patching with `cloakbrowser.human.patch_browser_async` when `humanize=True` and disconnecting via `playwright.stop()` without closing the external browser.
+- Scope JS dialog state per `tab_id` via `DialogManager` (cleared on tab/session close) and offload blocking file I/O (screenshots, uploads) via `asyncio.to_thread`.
 - Keep `tab.close` rejecting the last remaining tab with `InvalidRequestError` (callers must use `session.close`).
 - Add new page CLI commands under `cbu page <subcommand>` (`src/cloakbrowser_use/interaction/cli.py`) while keeping `cbu goto` and `cbu page-info` as backwards-compatible aliases.
 - Use `tempfile.TemporaryDirectory(prefix="cbu_")` for Unix socket paths in tests to stay under Linux's 108-byte `AF_UNIX` limit.
