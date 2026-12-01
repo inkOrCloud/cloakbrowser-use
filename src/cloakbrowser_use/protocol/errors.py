@@ -18,6 +18,8 @@ class ErrorCode(str, Enum):
     SESSION_NOT_STARTED = "SESSION_NOT_STARTED"
     TAB_NOT_FOUND = "TAB_NOT_FOUND"
     ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
+    ELEMENT_NOT_ACTIONABLE = "ELEMENT_NOT_ACTIONABLE"
+    TIMEOUT = "TIMEOUT"
     CLOAKBROWSER_NOT_INSTALLED = "CLOAKBROWSER_NOT_INSTALLED"
     DAEMON_UNAVAILABLE = "DAEMON_UNAVAILABLE"
     TRANSPORT_ERROR = "TRANSPORT_ERROR"
@@ -116,6 +118,43 @@ class ElementNotFoundError(CloakBrowserUseError):
         if details is not None:
             merged.update(details)
         super().__init__(ErrorCode.ELEMENT_NOT_FOUND, msg, details=merged)
+
+
+class ElementNotActionableError(CloakBrowserUseError):
+    """Raised when a target element is hidden, zero-size, disabled, or covered."""
+
+    def __init__(
+        self,
+        target: str,
+        *,
+        reason: str | None = None,
+        details: dict[str, object] | None = None,
+    ) -> None:
+        """Initialize an ELEMENT_NOT_ACTIONABLE error for the given target."""
+        msg = reason or f"Element is not actionable: {target}"
+        merged: dict[str, object] = {"target": target}
+        if details is not None:
+            merged.update(details)
+        super().__init__(ErrorCode.ELEMENT_NOT_ACTIONABLE, msg, details=merged)
+
+
+class ActionTimeoutError(CloakBrowserUseError):
+    """Raised when an interaction or wait condition exceeds its timeout."""
+
+    def __init__(
+        self,
+        action: str,
+        timeout_ms: int,
+        *,
+        reason: str | None = None,
+        details: dict[str, object] | None = None,
+    ) -> None:
+        """Initialize a TIMEOUT error for the timed-out action."""
+        msg = reason or f"Action '{action}' timed out after {timeout_ms} ms."
+        merged: dict[str, object] = {"action": action, "timeout_ms": timeout_ms}
+        if details is not None:
+            merged.update(details)
+        super().__init__(ErrorCode.TIMEOUT, msg, details=merged)
 
 
 class CloakBrowserNotInstalledError(CloakBrowserUseError):
