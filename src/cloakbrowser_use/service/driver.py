@@ -13,14 +13,27 @@ from uuid import uuid4
 
 from cloakbrowser_use.protocol.errors import (
     CloakBrowserNotInstalledError,
+    ElementNotFoundError,
     InvalidRequestError,
     TabNotFoundError,
 )
 from cloakbrowser_use.protocol.session import SessionMode, TabInfo
+from cloakbrowser_use.service.element_refs import ElementRefRegistry
+from cloakbrowser_use.service.page_inspector import (
+    PageInspectContext,
+    collect_page_axtree,
+    collect_page_dom,
+    collect_page_state,
+)
 
 if TYPE_CHECKING:
     from types import ModuleType
 
+    from cloakbrowser_use.protocol.page import (
+        AxTreeOptions,
+        DomSnapshotOptions,
+        ElementRefEntry,
+    )
     from cloakbrowser_use.protocol.session import ProcessKey, SessionConfig
 
 
@@ -138,6 +151,24 @@ class BrowserConnectionProtocol(Protocol):
     async def page_info(self) -> dict[str, object]:
         """Return metadata about the active page."""
 
+    async def page_state(self) -> dict[str, object]:
+        """Return runtime state, viewport/scroll metrics, frames, and focus info."""
+
+    async def page_dom(
+        self,
+        options: DomSnapshotOptions | None = None,
+    ) -> dict[str, object]:
+        """Return a DOM tree, HTML, or cleaned text snapshot for the active page."""
+
+    async def page_axtree(
+        self,
+        options: AxTreeOptions | None = None,
+    ) -> dict[str, object]:
+        """Return the accessibility tree snapshot for the active page."""
+
+    def resolve_ref(self, ref: str) -> ElementRefEntry:
+        """Resolve an active-tab element ref from the latest snapshot."""
+
     async def send_cdp(
         self,
         method: str,
@@ -233,6 +264,7 @@ class CloakBrowserConnection:
         self._active_tab_id: str | None = None
         self._next_tab_seq = 1
         self._cdp_sessions: dict[int, CDPSessionProtocol] = {}
+        self._ref_registry = ElementRefRegistry()
 
     @property
     def browser_id(self) -> str:
@@ -292,6 +324,7 @@ class CloakBrowserConnection:
             dead_page = self._tabs.pop(tid)
             page_key = id(dead_page)
             self._page_to_tab.pop(page_key, None)
+            self._ref_registry.clear_tab(tid)
             if tid in self._tab_history:
                 self._tab_history.remove(tid)
             cdp = self._cdp_sessions.pop(page_key, None)
@@ -350,6 +383,7 @@ class CloakBrowserConnection:
     async def goto(self, url: str) -> dict[str, object]:
         """Navigate the active page to a URL and return its resulting metadata."""
         tab_id, page = await self._ensure_active_tab()
+        self._ref_registry.clear_tab(tab_id)
         await page.goto(url)
         return {
             "tab_id": tab_id,
@@ -369,6 +403,41 @@ class CloakBrowserConnection:
             "browser_id": self._browser_id,
             "connection_id": self._connection_id,
         }
+
+    async def _inspect_context(self) -> PageInspectContext:
+        tab_id, page = await self._ensure_active_tab()
+        return PageInspectContext(
+            tab_id=tab_id,
+            page=page,
+            send_cdp=self.send_cdp,
+            ref_registry=self._ref_registry,
+            browser_id=self._browser_id,
+            connection_id=self._connection_id,
+        )
+
+    async def page_state(self) -> dict[str, object]:
+        """Inspect active page runtime state, viewport, scroll, frames, and focus."""
+        return await collect_page_state(await self._inspect_context())
+
+    async def page_dom(
+        self,
+        options: DomSnapshotOptions | None = None,
+    ) -> dict[str, object]:
+        """Capture DOM tree, HTML, or cleaned text from the active page."""
+        return await collect_page_dom(await self._inspect_context(), options)
+
+    async def page_axtree(
+        self,
+        options: AxTreeOptions | None = None,
+    ) -> dict[str, object]:
+        """Capture and compact the active page accessibility tree."""
+        return await collect_page_axtree(await self._inspect_context(), options)
+
+    def resolve_ref(self, ref: str) -> ElementRefEntry:
+        """Resolve an active-tab element ref from the latest snapshot."""
+        if self._active_tab_id is None:
+            raise ElementNotFoundError(ref)
+        return self._ref_registry.resolve(self._active_tab_id, ref)
 
     async def send_cdp(
         self,
@@ -444,6 +513,7 @@ class CloakBrowserConnection:
         page = self._tabs.pop(target_id)
         page_key = id(page)
         self._page_to_tab.pop(page_key, None)
+        self._ref_registry.clear_tab(target_id)
         if target_id in self._tab_history:
             self._tab_history.remove(target_id)
 
@@ -481,6 +551,7 @@ class CloakBrowserConnection:
     async def close(self) -> None:
         """Close or detach browser resources according to connection mode."""
         await self._detach_cdp_sessions()
+        self._ref_registry.clear_all()
         self._tabs.clear()
         self._page_to_tab.clear()
         self._tab_history.clear()

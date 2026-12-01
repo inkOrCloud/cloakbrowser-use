@@ -10,6 +10,7 @@ import platform
 from typing import TYPE_CHECKING
 
 from cloakbrowser_use.protocol.errors import InvalidRequestError, SessionNotStartedError
+from cloakbrowser_use.protocol.page import AxTreeOptions, DomSnapshotOptions
 from cloakbrowser_use.protocol.session import DEFAULT_SESSION_ID, SessionConfig
 from cloakbrowser_use.service.router import ActionSpec
 
@@ -173,6 +174,23 @@ async def _handle_page_info(ctx: ActionContext) -> dict[str, object]:
     return await record.connection.page_info()
 
 
+async def _handle_page_state(ctx: ActionContext) -> dict[str, object]:
+    record = _require_session(ctx)
+    return await record.connection.page_state()
+
+
+async def _handle_page_dom(ctx: ActionContext) -> dict[str, object]:
+    record = _require_session(ctx)
+    options = DomSnapshotOptions.from_dict(ctx.request.params)
+    return await record.connection.page_dom(options)
+
+
+async def _handle_page_axtree(ctx: ActionContext) -> dict[str, object]:
+    record = _require_session(ctx)
+    options = AxTreeOptions.from_dict(ctx.request.params)
+    return await record.connection.page_axtree(options)
+
+
 async def _handle_cdp_send(ctx: ActionContext) -> dict[str, object]:
     record = _require_session(ctx)
     method = _require_str_param(ctx.request.params, "method")
@@ -261,6 +279,27 @@ def register_core_actions(router: ActionRouter) -> None:
             requires_session=True,
             auto_create_session=True,
             description="Read the active page URL and title.",
+        ),
+        ActionSpec(
+            name="page.state",
+            handler=_handle_page_state,
+            requires_session=True,
+            auto_create_session=True,
+            description="Read active page runtime state, viewport, scroll, frames, and focus.",
+        ),
+        ActionSpec(
+            name="page.dom",
+            handler=_handle_page_dom,
+            requires_session=True,
+            auto_create_session=True,
+            description="Capture compact DOM tree, HTML, or cleaned text of the active page.",
+        ),
+        ActionSpec(
+            name="page.axtree",
+            handler=_handle_page_axtree,
+            requires_session=True,
+            auto_create_session=True,
+            description="Capture and compact the accessibility tree of the active page.",
         ),
         ActionSpec(
             name="cdp.send",
