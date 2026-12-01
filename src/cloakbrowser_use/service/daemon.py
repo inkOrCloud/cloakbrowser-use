@@ -246,17 +246,22 @@ async def spawn_daemon_process(
     if current.running:
         return current
 
-    await asyncio.create_subprocess_exec(
+    # The launcher forks the real daemon (--detach) and exits right away. Awaiting it
+    # matters: asyncio's subprocess transport kills a still-running child when the
+    # event loop closes, which would otherwise take the daemon down with the CLI.
+    launcher = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
         "cloakbrowser_use.service.daemon",
         "--socket",
         str(socket_path),
+        "--detach",
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
         start_new_session=True,
     )
+    await launcher.wait()
 
     deadline = time.monotonic() + (startup_timeout_ms / MS_PER_SECOND)
     while time.monotonic() < deadline:
@@ -281,12 +286,30 @@ def build_daemon_parser() -> argparse.ArgumentParser:
         default=default_socket_path(),
         help="Path to the Unix Domain Socket.",
     )
+    parser.add_argument(
+        "--detach",
+        action="store_true",
+        help="Fork into the background and return immediately.",
+    )
     return parser
+
+
+def _detach_from_parent() -> None:
+    """Fork the daemon into its own session so it outlives the launching process."""
+    if os.fork() > 0:
+        os._exit(0)
+    os.setsid()
+    devnull = os.open(os.devnull, os.O_RDWR)
+    for fd in range(3):
+        os.dup2(devnull, fd)
+    os.close(devnull)
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the daemon server until stopped."""
     args = build_daemon_parser().parse_args(argv)
+    if args.detach:
+        _detach_from_parent()
     server = DaemonServer(socket_path=args.socket)
     try:
         asyncio.run(server.serve_forever())
