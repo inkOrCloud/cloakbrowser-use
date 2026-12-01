@@ -29,6 +29,7 @@ from cloakbrowser_use.protocol.interaction import (
     DialogOptions,
     DragOptions,
     ElementTarget,
+    EvalOptions,
     FillOptions,
     HoverOptions,
     LoadState,
@@ -756,6 +757,45 @@ def _add_page_advanced_parsers(
     )
     dialog_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
 
+    eval_parser = page_sub.add_parser(
+        "eval",
+        parents=[common],
+        help="Evaluate a JavaScript expression or function on the active page or element.",
+    )
+    eval_parser.add_argument(
+        "expression",
+        nargs="?",
+        default=None,
+        help="JavaScript expression or function source.",
+    )
+    eval_parser.add_argument("--file", type=Path, default=None, help="Read JS source from a file.")
+    eval_parser.add_argument(
+        "--stdin",
+        action="store_true",
+        default=False,
+        help="Read JavaScript source from stdin.",
+    )
+    eval_parser.add_argument(
+        "--arg",
+        default=None,
+        help="Optional JSON-encoded argument passed to the function.",
+    )
+    _add_target_options(eval_parser, positional=False, allow_coordinates=False)
+    eval_parser.add_argument(
+        "--no-await",
+        action="store_false",
+        dest="await_promise",
+        default=True,
+        help="Do not await returned Promises.",
+    )
+    eval_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Evaluation timeout in milliseconds.",
+    )
+    eval_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level CLI argument parser."""
@@ -1187,6 +1227,57 @@ def _call_page_drag(client: AgentClient, args: argparse.Namespace) -> ActionResp
     return client.page_drag(opts, session_id=args.session)
 
 
+def _resolve_eval_source(args: argparse.Namespace) -> str:
+    sources = sum(
+        [
+            args.expression is not None,
+            args.file is not None,
+            bool(args.stdin),
+        ]
+    )
+    if sources != 1:
+        msg = "Specify exactly one of inline expression, --file, or --stdin."
+        raise InvalidRequestError(msg, details={"field": "expression"})
+
+    if args.file is not None:
+        file_path: Path = args.file
+        if not file_path.exists() or not file_path.is_file():
+            msg = f"JavaScript file not found: {file_path}"
+            raise InvalidRequestError(msg, details={"field": "file"})
+        source = file_path.read_text(encoding="utf-8")
+    elif args.stdin:
+        source = sys.stdin.read()
+    else:
+        source = str(args.expression)
+
+    if not source.strip():
+        msg = "JavaScript source must not be empty."
+        raise InvalidRequestError(msg, details={"field": "expression"})
+    return source
+
+
+def _call_page_eval(client: AgentClient, args: argparse.Namespace) -> ActionResponse:
+    expression = _resolve_eval_source(args)
+    has_arg = args.arg is not None
+    arg: object = None
+    if has_arg:
+        try:
+            arg = json.loads(args.arg)
+        except json.JSONDecodeError as exc:
+            msg = f"Invalid JSON for --arg: {exc}"
+            raise InvalidRequestError(msg, details={"field": "arg"}) from exc
+    target = _resolve_cli_target(args, required=False, allow_coordinates=False)
+    opts = EvalOptions(
+        expression=expression,
+        arg=arg,
+        has_arg=has_arg,
+        target=target,
+        await_promise=args.await_promise,
+        timeout_ms=args.timeout_ms,
+    )
+    return client.page_eval(opts, session_id=args.session)
+
+
 def _page_dispatch_table() -> dict[
     str,
     Callable[[AgentClient, argparse.Namespace], ActionResponse],
@@ -1248,6 +1339,7 @@ def _page_dispatch_table() -> dict[
             ),
             session_id=args.session,
         ),
+        "eval": _call_page_eval,
     }
 
 

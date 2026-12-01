@@ -32,6 +32,7 @@ _PAGE_INTERACTION_ACTIONS = frozenset(
         "page.upload",
         "page.drag",
         "page.dialog",
+        "page.eval",
     }
 )
 
@@ -267,6 +268,19 @@ def _format_advanced_details(data: dict[str, object]) -> list[str]:
             f"dialog: action={data['dialog_action']} handled={handled} "
             f"armed={armed} pending={str(pending).lower()} history={history_len}"
         )
+
+    if data.get("action") == "eval":
+        res_type = str(data.get("result_type", "unknown"))
+        if res_type == "undefined":
+            lines.append("result (undefined): undefined")
+        else:
+            result_val = data.get("result")
+            if isinstance(result_val, (dict, list)):
+                rendered = json.dumps(result_val, ensure_ascii=False, indent=2)
+                lines.append(f"result ({res_type}):\n{rendered}")
+            else:
+                rendered = json.dumps(result_val, ensure_ascii=False)
+                lines.append(f"result ({res_type}): {rendered}")
     return lines
 
 

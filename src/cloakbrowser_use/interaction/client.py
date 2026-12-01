@@ -28,6 +28,7 @@ if TYPE_CHECKING:
         ClickOptions,
         DialogOptions,
         DragOptions,
+        EvalOptions,
         FillOptions,
         HoverOptions,
         PressOptions,
@@ -153,6 +154,10 @@ class AsyncSessionProxy:
     async def page_dialog(self, options: DialogOptions | None = None) -> ActionResponse:
         """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
         return await self.client.page_dialog(options, session_id=self.session_id)
+
+    async def page_eval(self, options: EvalOptions) -> ActionResponse:
+        """Evaluate a JavaScript expression or function on the active page or element."""
+        return await self.client.page_eval(options, session_id=self.session_id)
 
     async def send_cdp(
         self,
@@ -450,6 +455,15 @@ class AsyncAgentClient:
         params = options.to_dict() if options is not None else {}
         return await self.execute("page.dialog", session_id=session_id, params=params)
 
+    async def page_eval(
+        self,
+        options: EvalOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Evaluate a JavaScript expression or function on the page or element."""
+        return await self.execute("page.eval", session_id=session_id, params=options.to_dict())
+
     async def send_cdp(
         self,
         method: str,
@@ -632,6 +646,10 @@ class SessionProxy:
     def page_dialog(self, options: DialogOptions | None = None) -> ActionResponse:
         """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
         return self.client.page_dialog(options, session_id=self.session_id)
+
+    def page_eval(self, options: EvalOptions) -> ActionResponse:
+        """Evaluate a JavaScript expression or function on the active page or element."""
+        return self.client.page_eval(options, session_id=self.session_id)
 
     def send_cdp(
         self,
@@ -954,6 +972,17 @@ class AgentClient:
         """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
         return self._loop.run_until_complete(
             self._async_client.page_dialog(options, session_id=session_id)
+        )
+
+    def page_eval(
+        self,
+        options: EvalOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Evaluate a JavaScript expression or function on the page or element."""
+        return self._loop.run_until_complete(
+            self._async_client.page_eval(options, session_id=session_id)
         )
 
     def send_cdp(
