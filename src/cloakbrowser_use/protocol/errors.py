@@ -17,6 +17,7 @@ class ErrorCode(str, Enum):
     SESSION_ALREADY_EXISTS = "SESSION_ALREADY_EXISTS"
     SESSION_NOT_STARTED = "SESSION_NOT_STARTED"
     TAB_NOT_FOUND = "TAB_NOT_FOUND"
+    ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
     CLOAKBROWSER_NOT_INSTALLED = "CLOAKBROWSER_NOT_INSTALLED"
     DAEMON_UNAVAILABLE = "DAEMON_UNAVAILABLE"
     TRANSPORT_ERROR = "TRANSPORT_ERROR"
@@ -97,6 +98,24 @@ class TabNotFoundError(CloakBrowserUseError):
         if session_id is not None:
             details["session_id"] = session_id
         super().__init__(ErrorCode.TAB_NOT_FOUND, msg, details=details)
+
+
+class ElementNotFoundError(CloakBrowserUseError):
+    """Raised when a requested element ref or selector cannot be resolved."""
+
+    def __init__(
+        self,
+        target: str,
+        *,
+        reason: str | None = None,
+        details: dict[str, object] | None = None,
+    ) -> None:
+        """Initialize an ELEMENT_NOT_FOUND error for the given target ref or selector."""
+        msg = reason or f"Element not found: {target}"
+        merged: dict[str, object] = {"target": target}
+        if details is not None:
+            merged.update(details)
+        super().__init__(ErrorCode.ELEMENT_NOT_FOUND, msg, details=merged)
 
 
 class CloakBrowserNotInstalledError(CloakBrowserUseError):
