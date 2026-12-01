@@ -66,6 +66,9 @@ class FakePageBase:
         self.checkbox_states: dict[int, bool] = {_AGREE_CHECKBOX_NODE_ID: False}
         self.disabled_nodes: set[int] = set()
         self.detached_nodes: set[int] = set()
+        self.covered_nodes: dict[int, str] = {}
+        self.cover_checks_left: dict[int, int] = {}
+        self.hit_test_calls: list[int] = []
         self.select_options: dict[int, list[dict[str, str]]] = {
             _COUNTRY_SELECT_NODE_ID: [
                 {"value": "us", "label": "United States"},

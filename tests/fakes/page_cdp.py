@@ -84,10 +84,26 @@ class FakePageCdpMixin(FakePageEvalMixin):
         self.uploaded_files[target_id] = files
         return {}
 
+    def _fake_hit_test(self, node_id: int) -> dict[str, object]:
+        self.hit_test_calls.append(node_id)
+        by = self.covered_nodes.get(node_id)
+        if by is None:
+            return {"status": "ok"}
+        left = self.cover_checks_left.get(node_id)
+        if left is not None:
+            if left <= 1:
+                self.covered_nodes.pop(node_id)
+                self.cover_checks_left.pop(node_id)
+            else:
+                self.cover_checks_left[node_id] = left - 1
+        return {"status": "covered", "by": by}
+
     def _handle_fake_call_function_on(self, params: dict[str, object]) -> dict[str, object]:
         object_id = str(params.get("objectId", ""))
         node_id = int(object_id.removeprefix("obj_")) if object_id.startswith("obj_") else 0
         fn_decl = str(params.get("functionDeclaration", ""))
+        if "__hit_test" in fn_decl:
+            return {"result": {"value": self._fake_hit_test(node_id)}}
         if "aria-checked" in fn_decl:
             if node_id not in self.checkbox_states:
                 return {"result": {"value": {"actionable": False, "checked": None}}}
