@@ -83,6 +83,13 @@ from cloakbrowser_use.protocol.session import (
     SessionSummary,
     TabInfo,
 )
+from cloakbrowser_use.protocol.session_info import (
+    SessionInfo,
+    SessionInfoOptions,
+    SessionState,
+    TabStatus,
+    redact_proxy,
+)
 
 __all__ = [
     "DEFAULT_AXTREE_MAX_DEPTH",
@@ -141,16 +148,21 @@ __all__ = [
     "SelectOptions",
     "SessionAlreadyExistsError",
     "SessionConfig",
+    "SessionInfo",
+    "SessionInfoOptions",
     "SessionMode",
     "SessionNotFoundError",
     "SessionNotStartedError",
+    "SessionState",
     "SessionSummary",
     "TabInfo",
     "TabNotFoundError",
+    "TabStatus",
     "TransportError",
     "TypeOptions",
     "UploadOptions",
     "ViewportState",
     "WaitOptions",
     "WaitState",
+    "redact_proxy",
 ]
