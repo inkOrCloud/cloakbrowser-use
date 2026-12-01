@@ -15,6 +15,16 @@ from cloakbrowser_use.interaction.client import AgentClient
 from cloakbrowser_use.interaction.formatter import format_daemon_status, format_response
 from cloakbrowser_use.protocol.errors import CloakBrowserUseError, ErrorCode
 from cloakbrowser_use.protocol.messages import ActionRequest, ActionResponse, ErrorDetail
+from cloakbrowser_use.protocol.page import (
+    DEFAULT_AXTREE_MAX_DEPTH,
+    DEFAULT_AXTREE_MAX_NODES,
+    DEFAULT_DOM_MAX_CHARS,
+    DEFAULT_DOM_MAX_DEPTH,
+    DEFAULT_DOM_MAX_NODES,
+    AxTreeOptions,
+    DomFormat,
+    DomSnapshotOptions,
+)
 from cloakbrowser_use.protocol.session import DEFAULT_SESSION_ID, SessionConfig, SessionMode
 from cloakbrowser_use.service.daemon import (
     default_socket_path,
@@ -149,6 +159,143 @@ def _add_tab_parser(
     close_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
 
 
+def _add_page_parser(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+    common: argparse.ArgumentParser,
+) -> None:
+    page_parser = subparsers.add_parser(
+        "page",
+        parents=[common],
+        help="Navigate and inspect the active page (state, DOM, AXTree).",
+    )
+    page_sub = page_parser.add_subparsers(dest="page_command")
+
+    info_parser = page_sub.add_parser(
+        "info",
+        parents=[common],
+        help="Inspect the active page URL and title.",
+    )
+    info_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    goto_parser = page_sub.add_parser(
+        "goto",
+        parents=[common],
+        help="Navigate the active page to a URL.",
+    )
+    goto_parser.add_argument("url", help="Target URL.")
+    goto_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    state_parser = page_sub.add_parser(
+        "state",
+        parents=[common],
+        help="Read active page runtime state, viewport, scroll, frames, and focus.",
+    )
+    state_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    dom_parser = page_sub.add_parser(
+        "dom",
+        parents=[common],
+        help="Capture DOM tree, HTML, or cleaned text of the active page.",
+    )
+    dom_parser.add_argument(
+        "--format",
+        choices=[fmt.value for fmt in DomFormat],
+        default=DomFormat.TREE.value,
+        help="DOM output format (tree, html, or text).",
+    )
+    dom_parser.add_argument("--selector", default=None, help="Optional CSS selector scope.")
+    dom_parser.add_argument(
+        "--max-depth",
+        type=int,
+        default=DEFAULT_DOM_MAX_DEPTH,
+        help="Maximum DOM tree depth.",
+    )
+    dom_parser.add_argument(
+        "--max-nodes",
+        type=int,
+        default=DEFAULT_DOM_MAX_NODES,
+        help="Maximum DOM nodes in tree mode.",
+    )
+    dom_parser.add_argument(
+        "--max-chars",
+        type=int,
+        default=DEFAULT_DOM_MAX_CHARS,
+        help="Maximum characters in html or text mode.",
+    )
+    dom_parser.add_argument(
+        "--no-pierce-shadow",
+        action="store_false",
+        dest="pierce_shadow",
+        default=True,
+        help="Do not pierce shadow roots or same-origin iframe documents.",
+    )
+    dom_parser.add_argument(
+        "--no-attributes",
+        action="store_false",
+        dest="include_attributes",
+        default=True,
+        help="Omit element attributes in tree mode.",
+    )
+    dom_parser.add_argument(
+        "--no-refs",
+        action="store_false",
+        dest="assign_refs",
+        default=True,
+        help="Do not assign element refs (e1, e2, ...) in tree mode.",
+    )
+    dom_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    ax_parser = page_sub.add_parser(
+        "axtree",
+        parents=[common],
+        help="Capture and compact the accessibility tree of the active page.",
+    )
+    ax_parser.add_argument(
+        "--interactive-only",
+        action="store_true",
+        default=False,
+        help="Keep only interactive, focusable, or editable nodes.",
+    )
+    ax_parser.add_argument(
+        "--no-compact",
+        action="store_false",
+        dest="compact",
+        default=True,
+        help="Keep ignored and structural wrapper nodes.",
+    )
+    ax_parser.add_argument(
+        "--raw",
+        action="store_true",
+        default=False,
+        help="Return raw CDP Accessibility.getFullAXTree nodes without compaction.",
+    )
+    ax_parser.add_argument(
+        "--max-depth",
+        type=int,
+        default=DEFAULT_AXTREE_MAX_DEPTH,
+        help="Maximum AXTree depth.",
+    )
+    ax_parser.add_argument(
+        "--max-nodes",
+        type=int,
+        default=DEFAULT_AXTREE_MAX_NODES,
+        help="Maximum AXTree nodes returned.",
+    )
+    ax_parser.add_argument(
+        "--frame-id",
+        default=None,
+        help="Optional CDP frameId to scope the AXTree.",
+    )
+    ax_parser.add_argument(
+        "--no-refs",
+        action="store_false",
+        dest="assign_refs",
+        default=True,
+        help="Do not assign element refs (e1, e2, ...) to AXTree nodes.",
+    )
+    ax_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level CLI argument parser."""
     common = _common_options_parser()
@@ -168,6 +315,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_daemon_parser(subparsers, common)
     _add_session_parser(subparsers, common)
     _add_tab_parser(subparsers, common)
+    _add_page_parser(subparsers, common)
 
     goto_parser = subparsers.add_parser("goto", parents=[common], help="Navigate to a URL.")
     goto_parser.add_argument("url", help="Target URL.")
@@ -334,6 +482,61 @@ def _parse_cdp_params(raw_params: str | None) -> dict[str, object] | None:
     return dict(parsed)
 
 
+def _handle_page(
+    args: argparse.Namespace,
+    *,
+    socket_path: Path,
+    as_json: bool,
+) -> int:
+    subcmd = getattr(args, "page_command", None)
+    if subcmd is None:
+        build_parser().parse_args(["page", "--help"])
+        return 0
+
+    dom_opts = (
+        DomSnapshotOptions(
+            output_format=DomFormat(args.format),
+            selector=args.selector,
+            max_depth=args.max_depth,
+            max_nodes=args.max_nodes,
+            max_chars=args.max_chars,
+            pierce_shadow=args.pierce_shadow,
+            include_attributes=args.include_attributes,
+            assign_refs=args.assign_refs,
+        )
+        if subcmd == "dom"
+        else None
+    )
+    ax_opts = (
+        AxTreeOptions(
+            compact=args.compact,
+            interactive_only=args.interactive_only,
+            max_depth=args.max_depth,
+            max_nodes=args.max_nodes,
+            frame_id=args.frame_id,
+            raw=args.raw,
+            assign_refs=args.assign_refs,
+        )
+        if subcmd == "axtree"
+        else None
+    )
+
+    with AgentClient.connect(socket_path, auto_start=True) as client:
+        if subcmd == "info":
+            response = client.page_info(session_id=args.session)
+        elif subcmd == "goto":
+            response = client.goto(args.url, session_id=args.session)
+        elif subcmd == "state":
+            response = client.page_state(session_id=args.session)
+        elif subcmd == "dom":
+            response = client.page_dom(dom_opts, session_id=args.session)
+        else:
+            response = client.page_axtree(ax_opts, session_id=args.session)
+
+    sys.stdout.write(f"{format_response(response, as_json=as_json)}\n")
+    return 0 if response.ok else 1
+
+
 def _handle_page_or_cdp(
     args: argparse.Namespace,
     *,
@@ -367,6 +570,8 @@ def _dispatch_command(
         return _handle_session(args, socket_path=socket_path, as_json=as_json)
     if args.command == "tab":
         return _handle_tab(args, socket_path=socket_path, as_json=as_json)
+    if args.command == "page":
+        return _handle_page(args, socket_path=socket_path, as_json=as_json)
     return _handle_page_or_cdp(args, socket_path=socket_path, as_json=as_json)
 
 

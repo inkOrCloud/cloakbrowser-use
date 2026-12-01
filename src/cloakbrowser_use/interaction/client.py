@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
     from cloakbrowser_use.interaction.transport import ServiceTransport
     from cloakbrowser_use.protocol.messages import ActionResponse
+    from cloakbrowser_use.protocol.page import AxTreeOptions, DomSnapshotOptions
     from cloakbrowser_use.protocol.session import SessionConfig
     from cloakbrowser_use.service.runtime import BrowserService
 
@@ -51,6 +52,24 @@ class AsyncSessionProxy:
     async def page_info(self) -> ActionResponse:
         """Fetch the active page URL and title for this session."""
         return await self.client.page_info(session_id=self.session_id)
+
+    async def page_state(self) -> ActionResponse:
+        """Fetch runtime state, viewport, scroll, frames, and focus info for this session."""
+        return await self.client.page_state(session_id=self.session_id)
+
+    async def page_dom(
+        self,
+        options: DomSnapshotOptions | None = None,
+    ) -> ActionResponse:
+        """Fetch a DOM tree, HTML, or cleaned text snapshot for this session's active page."""
+        return await self.client.page_dom(options, session_id=self.session_id)
+
+    async def page_axtree(
+        self,
+        options: AxTreeOptions | None = None,
+    ) -> ActionResponse:
+        """Fetch the accessibility tree snapshot for this session's active page."""
+        return await self.client.page_axtree(options, session_id=self.session_id)
 
     async def send_cdp(
         self,
@@ -181,6 +200,30 @@ class AsyncAgentClient:
         """Return the active page's URL and title."""
         return await self.execute("page.info", session_id=session_id)
 
+    async def page_state(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
+        """Return active page runtime state, viewport, scroll, frames, and focus."""
+        return await self.execute("page.state", session_id=session_id)
+
+    async def page_dom(
+        self,
+        options: DomSnapshotOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Capture DOM tree, HTML, or cleaned text from the active page."""
+        params = options.to_dict() if options is not None else {}
+        return await self.execute("page.dom", session_id=session_id, params=params)
+
+    async def page_axtree(
+        self,
+        options: AxTreeOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Capture and compact the accessibility tree of the active page."""
+        params = options.to_dict() if options is not None else {}
+        return await self.execute("page.axtree", session_id=session_id, params=params)
+
     async def send_cdp(
         self,
         method: str,
@@ -277,6 +320,24 @@ class SessionProxy:
     def page_info(self) -> ActionResponse:
         """Fetch the active page URL and title for this session."""
         return self.client.page_info(session_id=self.session_id)
+
+    def page_state(self) -> ActionResponse:
+        """Fetch runtime state, viewport, scroll, frames, and focus info for this session."""
+        return self.client.page_state(session_id=self.session_id)
+
+    def page_dom(
+        self,
+        options: DomSnapshotOptions | None = None,
+    ) -> ActionResponse:
+        """Fetch a DOM tree, HTML, or cleaned text snapshot for this session's active page."""
+        return self.client.page_dom(options, session_id=self.session_id)
+
+    def page_axtree(
+        self,
+        options: AxTreeOptions | None = None,
+    ) -> ActionResponse:
+        """Fetch the accessibility tree snapshot for this session's active page."""
+        return self.client.page_axtree(options, session_id=self.session_id)
 
     def send_cdp(
         self,
@@ -408,6 +469,32 @@ class AgentClient:
     def page_info(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
         """Return the active page's URL and title."""
         return self._loop.run_until_complete(self._async_client.page_info(session_id=session_id))
+
+    def page_state(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
+        """Return active page runtime state, viewport, scroll, frames, and focus."""
+        return self._loop.run_until_complete(self._async_client.page_state(session_id=session_id))
+
+    def page_dom(
+        self,
+        options: DomSnapshotOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Capture DOM tree, HTML, or cleaned text from the active page."""
+        return self._loop.run_until_complete(
+            self._async_client.page_dom(options, session_id=session_id)
+        )
+
+    def page_axtree(
+        self,
+        options: AxTreeOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Capture and compact the accessibility tree of the active page."""
+        return self._loop.run_until_complete(
+            self._async_client.page_axtree(options, session_id=session_id)
+        )
 
     def send_cdp(
         self,
