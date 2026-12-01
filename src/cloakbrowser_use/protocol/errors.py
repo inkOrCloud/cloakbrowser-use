@@ -20,6 +20,7 @@ class ErrorCode(str, Enum):
     ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
     ELEMENT_NOT_ACTIONABLE = "ELEMENT_NOT_ACTIONABLE"
     TIMEOUT = "TIMEOUT"
+    EVAL_ERROR = "EVAL_ERROR"
     CLOAKBROWSER_NOT_INSTALLED = "CLOAKBROWSER_NOT_INSTALLED"
     DAEMON_UNAVAILABLE = "DAEMON_UNAVAILABLE"
     TRANSPORT_ERROR = "TRANSPORT_ERROR"
@@ -155,6 +156,14 @@ class ActionTimeoutError(CloakBrowserUseError):
         if details is not None:
             merged.update(details)
         super().__init__(ErrorCode.TIMEOUT, msg, details=merged)
+
+
+class EvalError(CloakBrowserUseError):
+    """Raised when JavaScript evaluation throws or returns an unserializable value."""
+
+    def __init__(self, message: str, *, details: dict[str, object] | None = None) -> None:
+        """Initialize an EVAL_ERROR error."""
+        super().__init__(ErrorCode.EVAL_ERROR, message, details=details)
 
 
 class CloakBrowserNotInstalledError(CloakBrowserUseError):
