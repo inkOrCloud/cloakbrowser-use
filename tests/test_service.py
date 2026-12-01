@@ -289,12 +289,23 @@ def _install_fake_drivers(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ob
             events.append(("playwright.start", None))
             return FakePlaywright()
 
+    async def fake_patch_browser_async(browser: _FakeDriverBrowser, cfg: object) -> None:
+        events.append(("human.patch_browser_async", (browser, cfg)))
+
+    def fake_resolve_config(preset: str = "default") -> dict[str, str]:
+        return {"preset": preset}
+
     fake_cb = SimpleNamespace(
         launch_async=fake_launch_async,
         launch_persistent_context_async=fake_launch_persistent,
     )
+    fake_cb_human = SimpleNamespace(
+        patch_browser_async=fake_patch_browser_async,
+        resolve_config=fake_resolve_config,
+    )
     fake_pw = SimpleNamespace(async_playwright=FakePlaywrightStarter)
     monkeypatch.setitem(sys.modules, "cloakbrowser", fake_cb)
+    monkeypatch.setitem(sys.modules, "cloakbrowser.human", fake_cb_human)
     monkeypatch.setitem(sys.modules, "playwright", SimpleNamespace(async_api=fake_pw))
     monkeypatch.setitem(sys.modules, "playwright.async_api", fake_pw)
     return events
@@ -337,6 +348,15 @@ def test_cloakbrowser_driver_shared_isolated_and_cdp_modes(
         await cdp_conn.page_info()
         await cdp_conn.close()
 
+        cdp_no_human = await driver.connect(
+            SessionConfig(
+                mode=SessionMode.CDP,
+                cdp_url="http://127.0.0.1:9333",
+                humanize=False,
+            )
+        )
+        await cdp_no_human.close()
+
         await driver.shutdown()
 
     asyncio.run(exercise())
@@ -346,8 +366,12 @@ def test_cloakbrowser_driver_shared_isolated_and_cdp_modes(
     )
     assert events.count(("context.new_cdp_session", None)) == 1
     assert ("connect_over_cdp", "http://127.0.0.1:9222") in events
-    assert ("playwright.stop", None) in events
-    assert events.count(("browser.close", None)) == EXPECTED_OP_COUNT
+    assert ("connect_over_cdp", "http://127.0.0.1:9333") in events
+    human_patches = [payload for name, payload in events if name == "human.patch_browser_async"]
+    assert len(human_patches) == 1
+    assert events.count(("playwright.stop", None)) == EXPECTED_SESSION_COUNT
+    # Only launched browsers close; CDP mode disconnects via playwright.stop only.
+    assert events.count(("browser.close", None)) == EXPECTED_SESSION_COUNT
 
 
 def test_async_agent_client_in_process() -> None:
