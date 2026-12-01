@@ -15,6 +15,7 @@ from cloakbrowser_use.protocol.interaction import (
     ClickOptions,
     DialogOptions,
     DragOptions,
+    EvalOptions,
     FillOptions,
     HoverOptions,
     PressOptions,
@@ -305,6 +306,12 @@ async def _handle_page_dialog(ctx: ActionContext) -> dict[str, object]:
     return await record.connection.page_dialog(options)
 
 
+async def _handle_page_eval(ctx: ActionContext) -> dict[str, object]:
+    record = _require_session(ctx)
+    options = EvalOptions.from_dict(ctx.request.params)
+    return await record.connection.page_eval(options)
+
+
 async def _handle_cdp_send(ctx: ActionContext) -> dict[str, object]:
     record = _require_session(ctx)
     method = _require_str_param(ctx.request.params, "method")
@@ -533,6 +540,13 @@ def register_core_actions(router: ActionRouter) -> None:
             requires_session=True,
             auto_create_session=True,
             description="Inspect, accept, dismiss, or arm handling for JavaScript dialogs.",
+        ),
+        ActionSpec(
+            name="page.eval",
+            handler=_handle_page_eval,
+            requires_session=True,
+            auto_create_session=True,
+            description="Evaluate a JavaScript expression or function on the page or element.",
         ),
         ActionSpec(
             name="cdp.send",

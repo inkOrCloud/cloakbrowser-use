@@ -33,6 +33,7 @@ from cloakbrowser_use.service.page_interactor import (
     interact_page_click,
     interact_page_dialog,
     interact_page_drag,
+    interact_page_eval,
     interact_page_fill,
     interact_page_forward,
     interact_page_hover,
@@ -54,6 +55,7 @@ if TYPE_CHECKING:
         ClickOptions,
         DialogOptions,
         DragOptions,
+        EvalOptions,
         FillOptions,
         HoverOptions,
         PressOptions,
@@ -254,6 +256,9 @@ class BrowserConnectionProtocol(Protocol):
 
     async def page_dialog(self, options: DialogOptions | None = None) -> dict[str, object]:
         """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
+
+    async def page_eval(self, options: EvalOptions) -> dict[str, object]:
+        """Evaluate a JavaScript expression or function on the active page or element."""
 
     async def send_cdp(
         self,
@@ -629,6 +634,10 @@ class CloakBrowserConnection:
     async def page_dialog(self, options: DialogOptions | None = None) -> dict[str, object]:
         """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
         return await interact_page_dialog(await self._interact_context(), options)
+
+    async def page_eval(self, options: EvalOptions) -> dict[str, object]:
+        """Evaluate a JavaScript expression or function on the active page or element."""
+        return await interact_page_eval(await self._interact_context(), options)
 
     async def send_cdp(
         self,
