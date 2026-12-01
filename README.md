@@ -126,6 +126,8 @@ ruff format --check .
 
 ## Project Structure
 
+Every `.py` file under `src/` and `tests/` stays at or below 350 lines; large modules are split into packages that re-export their original public names.
+
 ```text
 .
 ├── LICENSE
@@ -135,17 +137,30 @@ ruff format --check .
 │   └── cloakbrowser_use/
 │       ├── __init__.py
 │       ├── __main__.py
-│       ├── protocol/
-│       ├── interaction/
-│       └── service/
+│       ├── protocol/              # stdlib-only data contracts
+│       │   ├── errors.py, messages.py, session.py
+│       │   ├── page/              # page state/DOM/AX-tree options
+│       │   └── interaction/       # element target & interaction options
+│       ├── interaction/           # agent-facing layer (no browser imports)
+│       │   ├── transport.py
+│       │   ├── cli/               # parsers/ + handlers/ + main
+│       │   ├── client/            # sync/async clients, sessions, mixins/
+│       │   └── formatter/         # concise & --json output
+│       └── service/               # execution runtime
+│           ├── daemon.py, router.py, runtime.py, session_manager.py
+│           ├── dialog_manager.py, element_refs.py
+│           ├── core_actions/      # ActionRouter registrations
+│           ├── driver/            # CloakBrowser launch/connect, tabs, pages
+│           ├── page_inspector/    # state / DOM / AX-tree collectors
+│           └── page_interactor/   # click, fill, wait, screenshot, eval, ...
 └── tests/
-    ├── fakes.py
-    ├── test_cli.py
+    ├── fakes/                     # fake browser driver, connection and page
+    ├── cli/
+    ├── protocol/
+    ├── service/
+    ├── page_inspection/
+    ├── page_interaction/
     ├── test_daemon_e2e.py
-    ├── test_page_inspection.py
-    ├── test_page_interaction.py
-    ├── test_protocol.py
-    ├── test_service.py
     └── test_tabs.py
 ```
 
