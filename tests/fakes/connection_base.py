@@ -14,6 +14,7 @@ from cloakbrowser_use.protocol.errors import (
     ElementNotFoundError,
 )
 from cloakbrowser_use.service.dialog_manager import DialogManager
+from cloakbrowser_use.service.driver.snapshot import build_connection_snapshot
 from cloakbrowser_use.service.element_refs import ElementRefRegistry
 from cloakbrowser_use.service.page_inspector import (
     PageInspectContext,
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
         ElementRefEntry,
     )
     from cloakbrowser_use.protocol.session import SessionConfig, SessionMode
+    from cloakbrowser_use.service.driver.snapshot import ConnectionSnapshot
 
 
 class FakeBrowserConnectionBase:
@@ -53,6 +55,7 @@ class FakeBrowserConnectionBase:
         self.cdp_calls: list[tuple[str, dict[str, object] | None]] = []
         self.closed = False
         self.browser_closed = False
+        self.disconnected = False
 
     @property
     def browser_id(self) -> str:
@@ -73,6 +76,16 @@ class FakeBrowserConnectionBase:
     def active_tab_id(self) -> str | None:
         """Return the active tab identifier, if initialized."""
         return self._active_tab_id
+
+    def snapshot(self) -> ConnectionSnapshot:
+        """Return cached fake connection liveness and tab status."""
+        return build_connection_snapshot(
+            connected=not self.closed and not self.disconnected,
+            tabs=self._tabs,
+            active_tab_id=self._active_tab_id,
+            ref_registry=self._ref_registry,
+            dialog_manager=self._dialog_manager,
+        )
 
     def _register_page(self, page: FakePage) -> str:
         tab_id = f"t{self._next_tab_seq}"

@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from cloakbrowser_use.service.dialog_manager import DialogManager
+from cloakbrowser_use.service.driver.imports import _is_browser_alive
+from cloakbrowser_use.service.driver.snapshot import build_connection_snapshot
 from cloakbrowser_use.service.element_refs import ElementRefRegistry
 
 if TYPE_CHECKING:
@@ -21,6 +23,7 @@ if TYPE_CHECKING:
         PageProtocol,
         PlaywrightInstanceProtocol,
     )
+    from cloakbrowser_use.service.driver.snapshot import ConnectionSnapshot
 
 
 class ConnectionState:
@@ -62,6 +65,19 @@ class ConnectionState:
     def active_tab_id(self) -> str | None:
         """Return the current active tab identifier, if initialized."""
         return self._active_tab_id
+
+    def snapshot(self) -> ConnectionSnapshot:
+        """Return cached connection liveness and tab status without browser I/O."""
+        connected = self._context is not None and (
+            self._browser is None or _is_browser_alive(self._browser)
+        )
+        return build_connection_snapshot(
+            connected=connected,
+            tabs=self._tabs,
+            active_tab_id=self._active_tab_id,
+            ref_registry=self._ref_registry,
+            dialog_manager=self._dialog_manager,
+        )
 
     def _require_context(self) -> ContextProtocol:
         if self._context is None:

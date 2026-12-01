@@ -26,6 +26,7 @@ from cloakbrowser_use.service.driver.protocols import (
     PageProtocol,
     PlaywrightInstanceProtocol,
 )
+from cloakbrowser_use.service.driver.snapshot import ConnectionSnapshot, build_connection_snapshot
 
 __all__ = [
     "BrowserConnectionProtocol",
@@ -36,6 +37,7 @@ __all__ = [
     "CloakBrowserConnection",
     "CloakBrowserDriver",
     "ConnectionHandles",
+    "ConnectionSnapshot",
     "ContextProtocol",
     "PageProtocol",
     "PlaywrightInstanceProtocol",
@@ -44,5 +46,6 @@ __all__ = [
     "_import_cloakbrowser",
     "_is_browser_alive",
     "_maybe_patch_cdp_browser",
+    "build_connection_snapshot",
     "importlib",
 ]

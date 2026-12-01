@@ -30,6 +30,7 @@ if TYPE_CHECKING:
         ElementRefEntry,
     )
     from cloakbrowser_use.protocol.session import SessionConfig, SessionMode, TabInfo
+    from cloakbrowser_use.service.driver.snapshot import ConnectionSnapshot
 
 
 class CDPSessionProtocol(Protocol):
@@ -136,6 +137,9 @@ class BrowserConnectionProtocol(Protocol):
     @property
     def active_tab_id(self) -> str | None:
         """Return the current active tab identifier, if initialized."""
+
+    def snapshot(self) -> ConnectionSnapshot:
+        """Return cached liveness and tab status without any browser round-trips."""
 
     async def active_page(self) -> PageProtocol:
         """Return the active page, creating one if necessary."""
