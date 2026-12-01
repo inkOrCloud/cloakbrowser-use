@@ -10,10 +10,40 @@ import asyncio
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from cloakbrowser_use.interaction.client import AgentClient
 from cloakbrowser_use.interaction.formatter import format_daemon_status, format_response
-from cloakbrowser_use.protocol.errors import CloakBrowserUseError, ErrorCode
+from cloakbrowser_use.protocol.errors import (
+    CloakBrowserUseError,
+    ErrorCode,
+    InvalidRequestError,
+)
+from cloakbrowser_use.protocol.interaction import (
+    DEFAULT_DRAG_STEPS,
+    DEFAULT_INTERACTION_TIMEOUT_MS,
+    DEFAULT_SCROLL_AMOUNT,
+    CheckOptions,
+    ClickOptions,
+    DialogAction,
+    DialogOptions,
+    DragOptions,
+    ElementTarget,
+    FillOptions,
+    HoverOptions,
+    LoadState,
+    MouseButton,
+    PressOptions,
+    ScreenshotFormat,
+    ScreenshotOptions,
+    ScrollDirection,
+    ScrollOptions,
+    SelectOptions,
+    TypeOptions,
+    UploadOptions,
+    WaitOptions,
+    WaitState,
+)
 from cloakbrowser_use.protocol.messages import ActionRequest, ActionResponse, ErrorDetail
 from cloakbrowser_use.protocol.page import (
     DEFAULT_AXTREE_MAX_DEPTH,
@@ -32,8 +62,13 @@ from cloakbrowser_use.service.daemon import (
     spawn_daemon_process,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 PACKAGE_NAME = "cloakbrowser-use"
 PACKAGE_VERSION = "0.1.0"
+_FILL_PAIR_ARG_COUNT = 2
+_UPLOAD_PAIR_MIN_ARGS = 2
 
 
 def _common_options_parser() -> argparse.ArgumentParser:
@@ -294,6 +329,432 @@ def _add_page_parser(
         help="Do not assign element refs (e1, e2, ...) to AXTree nodes.",
     )
     ax_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+    _add_page_pointer_parsers(page_sub, common)
+    _add_page_input_parsers(page_sub, common)
+    _add_page_nav_wait_parsers(page_sub, common)
+    _add_page_advanced_parsers(page_sub, common)
+
+
+def _add_target_options(
+    parser: argparse.ArgumentParser,
+    *,
+    positional: bool,
+    allow_coordinates: bool,
+) -> None:
+    if positional:
+        parser.add_argument(
+            "target",
+            nargs="?",
+            default=None,
+            help="Element ref (e.g. e1, @e1) or CSS selector.",
+        )
+    else:
+        parser.add_argument(
+            "--target",
+            default=None,
+            help="Element ref (e.g. e1, @e1) or CSS selector.",
+        )
+    parser.add_argument("--ref", default=None, help="Explicit element ref (e.g. e1).")
+    parser.add_argument("--selector", default=None, help="Explicit CSS selector.")
+    if allow_coordinates:
+        parser.add_argument("--x", type=float, default=None, help="Viewport X coordinate.")
+        parser.add_argument("--y", type=float, default=None, help="Viewport Y coordinate.")
+
+
+def _add_page_pointer_parsers(
+    page_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+    common: argparse.ArgumentParser,
+) -> None:
+    click_parser = page_sub.add_parser(
+        "click",
+        parents=[common],
+        help="Click an element ref, CSS selector, or viewport coordinates.",
+    )
+    _add_target_options(click_parser, positional=True, allow_coordinates=True)
+    click_parser.add_argument(
+        "--button",
+        choices=[btn.value for btn in MouseButton],
+        default=MouseButton.LEFT.value,
+        help="Mouse button.",
+    )
+    click_parser.add_argument("--click-count", type=int, default=1, help="Click count (1-3).")
+    click_parser.add_argument(
+        "--modifier",
+        action="append",
+        dest="modifiers",
+        default=[],
+        help="Modifier key (Alt, Control, Meta, Shift, ControlOrMeta).",
+    )
+    click_parser.add_argument("--force", action="store_true", default=False, help="Bypass checks.")
+    click_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Action timeout in milliseconds.",
+    )
+    click_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    hover_parser = page_sub.add_parser(
+        "hover",
+        parents=[common],
+        help="Hover over an element ref, CSS selector, or viewport coordinates.",
+    )
+    _add_target_options(hover_parser, positional=True, allow_coordinates=True)
+    hover_parser.add_argument("--force", action="store_true", default=False, help="Bypass checks.")
+    hover_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Action timeout in milliseconds.",
+    )
+    hover_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    scroll_parser = page_sub.add_parser(
+        "scroll",
+        parents=[common],
+        help="Scroll the page, a container element, or an element into view.",
+    )
+    scroll_parser.add_argument(
+        "direction",
+        nargs="?",
+        choices=[direction.value for direction in ScrollDirection],
+        default=None,
+        help="Optional scroll direction (up, down, left, right).",
+    )
+    _add_target_options(scroll_parser, positional=False, allow_coordinates=True)
+    scroll_parser.add_argument(
+        "--amount",
+        type=int,
+        default=DEFAULT_SCROLL_AMOUNT,
+        help="Scroll distance in pixels.",
+    )
+    scroll_parser.add_argument(
+        "--delta-x",
+        type=float,
+        default=None,
+        help="Horizontal wheel delta.",
+    )
+    scroll_parser.add_argument("--delta-y", type=float, default=None, help="Vertical wheel delta.")
+    scroll_parser.add_argument(
+        "--to-top",
+        action="store_true",
+        default=False,
+        help="Scroll to top.",
+    )
+    scroll_parser.add_argument(
+        "--to-bottom",
+        action="store_true",
+        default=False,
+        help="Scroll to bottom.",
+    )
+    scroll_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+
+def _add_page_input_parsers(
+    page_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+    common: argparse.ArgumentParser,
+) -> None:
+    fill_parser = page_sub.add_parser(
+        "fill",
+        parents=[common],
+        help="Focus and fill an input element by ref or CSS selector.",
+    )
+    fill_parser.add_argument(
+        "operands",
+        nargs="+",
+        metavar="TARGET_OR_TEXT",
+        help="Pass `<target> <text>`, or `<text>` when --ref/--selector is specified.",
+    )
+    fill_parser.add_argument("--ref", default=None, help="Explicit element ref.")
+    fill_parser.add_argument("--selector", default=None, help="Explicit CSS selector.")
+    fill_parser.add_argument(
+        "--no-clear",
+        action="store_false",
+        dest="clear",
+        default=True,
+        help="Append instead of clearing existing input text.",
+    )
+    fill_parser.add_argument(
+        "--submit",
+        action="store_true",
+        default=False,
+        help="Press Enter after filling.",
+    )
+    fill_parser.add_argument("--force", action="store_true", default=False, help="Bypass checks.")
+    fill_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Action timeout in milliseconds.",
+    )
+    fill_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    type_parser = page_sub.add_parser(
+        "type",
+        parents=[common],
+        help="Type text into an optional target or currently focused element.",
+    )
+    type_parser.add_argument("text", help="Text to type.")
+    _add_target_options(type_parser, positional=False, allow_coordinates=False)
+    type_parser.add_argument(
+        "--clear",
+        action="store_true",
+        default=False,
+        help="Clear existing content before typing.",
+    )
+    type_parser.add_argument("--submit", action="store_true", default=False, help="Press Enter.")
+    type_parser.add_argument("--delay-ms", type=int, default=None, help="Per-key delay in ms.")
+    type_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Action timeout in milliseconds.",
+    )
+    type_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    press_parser = page_sub.add_parser(
+        "press",
+        parents=[common],
+        help="Press a keyboard key or shortcut.",
+    )
+    press_parser.add_argument("key", help="Key or shortcut, e.g. Enter or Control+a.")
+    _add_target_options(press_parser, positional=False, allow_coordinates=False)
+    press_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Action timeout in milliseconds.",
+    )
+    press_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    select_parser = page_sub.add_parser(
+        "select",
+        parents=[common],
+        help="Select option(s) inside a <select> element.",
+    )
+    _add_target_options(select_parser, positional=True, allow_coordinates=False)
+    select_parser.add_argument(
+        "--value",
+        action="append",
+        dest="values",
+        default=[],
+        help="Option value attribute to select (repeatable).",
+    )
+    select_parser.add_argument(
+        "--label",
+        action="append",
+        dest="labels",
+        default=[],
+        help="Visible option label text to select (repeatable).",
+    )
+    select_parser.add_argument(
+        "--index",
+        action="append",
+        type=int,
+        dest="indexes",
+        default=[],
+        help="Zero-based option index to select (repeatable).",
+    )
+    select_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Action timeout in milliseconds.",
+    )
+    select_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    for name, help_text in (
+        ("check", "Idempotently check a checkbox or radio input."),
+        ("uncheck", "Idempotently uncheck a checkbox input."),
+    ):
+        chk_parser = page_sub.add_parser(name, parents=[common], help=help_text)
+        _add_target_options(chk_parser, positional=True, allow_coordinates=False)
+        chk_parser.add_argument(
+            "--force",
+            action="store_true",
+            default=False,
+            help="Bypass actionability checks.",
+        )
+        chk_parser.add_argument(
+            "--timeout-ms",
+            type=int,
+            default=DEFAULT_INTERACTION_TIMEOUT_MS,
+            help="Action timeout in milliseconds.",
+        )
+        chk_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+
+def _add_page_nav_wait_parsers(
+    page_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+    common: argparse.ArgumentParser,
+) -> None:
+    for name, help_text in (
+        ("back", "Navigate back in browser history."),
+        ("forward", "Navigate forward in browser history."),
+        ("reload", "Reload the active page."),
+    ):
+        nav_parser = page_sub.add_parser(name, parents=[common], help=help_text)
+        nav_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    wait_parser = page_sub.add_parser(
+        "wait",
+        parents=[common],
+        help="Wait for a duration, selector state, text, URL, or load state.",
+    )
+    wait_parser.add_argument("--ms", type=int, default=None, help="Fixed wait duration in ms.")
+    wait_parser.add_argument("--selector", default=None, help="CSS selector to wait for.")
+    wait_parser.add_argument(
+        "--state",
+        choices=[state.value for state in WaitState],
+        default=WaitState.VISIBLE.value,
+        help="Target selector state.",
+    )
+    wait_parser.add_argument("--text", default=None, help="Substring expected in page text.")
+    wait_parser.add_argument("--url", default=None, help="URL substring or glob pattern.")
+    wait_parser.add_argument(
+        "--load-state",
+        choices=[load_state.value for load_state in LoadState],
+        default=None,
+        help="Document load state to wait for.",
+    )
+    wait_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Wait timeout in milliseconds.",
+    )
+    wait_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+
+def _add_page_advanced_parsers(
+    page_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+    common: argparse.ArgumentParser,
+) -> None:
+    shot_parser = page_sub.add_parser(
+        "screenshot",
+        parents=[common],
+        help="Capture a viewport, full-page, or element screenshot.",
+    )
+    _add_target_options(shot_parser, positional=True, allow_coordinates=False)
+    shot_parser.add_argument("--path", default=None, help="Output file path to save image.")
+    shot_parser.add_argument("--full-page", action="store_true", default=False, help="Full page.")
+    shot_parser.add_argument(
+        "--format",
+        choices=[fmt.value for fmt in ScreenshotFormat],
+        default=ScreenshotFormat.PNG.value,
+        help="Image format (png or jpeg).",
+    )
+    shot_parser.add_argument("--quality", type=int, default=None, help="JPEG quality (0-100).")
+    b64_group = shot_parser.add_mutually_exclusive_group()
+    b64_group.add_argument(
+        "--include-base64",
+        action="store_true",
+        dest="include_base64",
+        default=None,
+        help="Include base64 payload even when --path is specified.",
+    )
+    b64_group.add_argument(
+        "--no-base64",
+        action="store_false",
+        dest="include_base64",
+        help="Omit base64 payload from response.",
+    )
+    shot_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Screenshot timeout in milliseconds.",
+    )
+    shot_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    upload_parser = page_sub.add_parser(
+        "upload",
+        parents=[common],
+        help="Attach local files to a file input element.",
+    )
+    upload_parser.add_argument(
+        "operands",
+        nargs="+",
+        metavar="TARGET_AND_FILES",
+        help="Pass `<target> <file>...`, or `<file>...` when --ref/--selector is set.",
+    )
+    upload_parser.add_argument("--ref", default=None, help="Explicit file input ref.")
+    upload_parser.add_argument("--selector", default=None, help="Explicit file input selector.")
+    upload_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Upload timeout in milliseconds.",
+    )
+    upload_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    drag_parser = page_sub.add_parser(
+        "drag",
+        parents=[common],
+        help="Drag smoothly from a source target to a destination target.",
+    )
+    drag_parser.add_argument("source", nargs="?", default=None, help="Source ref or selector.")
+    drag_parser.add_argument("target", nargs="?", default=None, help="Target ref or selector.")
+    for prefix in ("source", "target"):
+        drag_parser.add_argument(f"--{prefix}-ref", default=None, help=f"Explicit {prefix} ref.")
+        drag_parser.add_argument(
+            f"--{prefix}-selector",
+            default=None,
+            help=f"Explicit {prefix} CSS selector.",
+        )
+        drag_parser.add_argument(
+            f"--{prefix}-x",
+            type=float,
+            default=None,
+            help=f"{prefix.title()} viewport X coordinate.",
+        )
+        drag_parser.add_argument(
+            f"--{prefix}-y",
+            type=float,
+            default=None,
+            help=f"{prefix.title()} viewport Y coordinate.",
+        )
+    drag_parser.add_argument(
+        "--steps",
+        type=int,
+        default=DEFAULT_DRAG_STEPS,
+        help="Intermediate mouse move steps during drag.",
+    )
+    drag_parser.add_argument(
+        "--timeout-ms",
+        type=int,
+        default=DEFAULT_INTERACTION_TIMEOUT_MS,
+        help="Drag timeout in milliseconds.",
+    )
+    drag_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+
+    dialog_parser = page_sub.add_parser(
+        "dialog",
+        parents=[common],
+        help="Inspect, accept, dismiss, or arm handling for JavaScript dialogs.",
+    )
+    dialog_parser.add_argument(
+        "dialog_action",
+        nargs="?",
+        choices=[act.value for act in DialogAction],
+        default=DialogAction.STATUS.value,
+        help="Dialog action (status, accept, dismiss, clear).",
+    )
+    dialog_parser.add_argument("--prompt-text", default=None, help="Prompt response text.")
+    dialog_parser.add_argument(
+        "--persistent",
+        action="store_true",
+        default=False,
+        help="Keep armed auto-handler active across multiple dialogs.",
+    )
+    dialog_parser.add_argument(
+        "--no-arm",
+        action="store_false",
+        dest="arm",
+        default=True,
+        help="Do not arm auto-handler if no dialog is currently pending.",
+    )
+    dialog_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -482,6 +943,314 @@ def _parse_cdp_params(raw_params: str | None) -> dict[str, object] | None:
     return dict(parsed)
 
 
+def _resolve_cli_target(
+    args: argparse.Namespace,
+    *,
+    required: bool,
+    allow_coordinates: bool,
+) -> ElementTarget | None:
+    pos_target = getattr(args, "target", None)
+    flag_ref = getattr(args, "ref", None)
+    flag_selector = getattr(args, "selector", None)
+    flag_x = getattr(args, "x", None)
+    flag_y = getattr(args, "y", None)
+
+    has_explicit = any(val is not None for val in (flag_ref, flag_selector, flag_x, flag_y))
+    if pos_target is not None and has_explicit:
+        msg = "Do not combine positional/--target with --ref, --selector, --x, or --y."
+        raise InvalidRequestError(msg, details={"field": "target"})
+
+    if pos_target is not None:
+        target = ElementTarget.parse_cli_target(pos_target)
+    else:
+        target = ElementTarget(
+            ref=flag_ref,
+            selector=flag_selector,
+            x=flag_x,
+            y=flag_y,
+        )
+
+    if required:
+        target.require_target(allow_coordinates=allow_coordinates)
+        return target
+    if target.is_empty:
+        return None
+    target.require_target(allow_coordinates=allow_coordinates)
+    return target
+
+
+def _resolve_fill_args(args: argparse.Namespace) -> FillOptions:
+    operands = list(args.operands)
+    has_flag_target = args.ref is not None or args.selector is not None
+    if has_flag_target:
+        if len(operands) != 1:
+            msg = "Pass exactly one <text> argument when --ref or --selector is specified."
+            raise InvalidRequestError(msg, details={"field": "text"})
+        target = ElementTarget(ref=args.ref, selector=args.selector)
+        text = operands[0]
+    else:
+        if len(operands) != _FILL_PAIR_ARG_COUNT:
+            msg = "Specify `<target> <text>`, or pass --ref/--selector with `<text>`."
+            raise InvalidRequestError(msg, details={"field": "target"})
+        target = ElementTarget.parse_cli_target(operands[0])
+        text = operands[1]
+
+    return FillOptions(
+        target=target,
+        text=text,
+        clear=args.clear,
+        submit=args.submit,
+        force=args.force,
+        timeout_ms=args.timeout_ms,
+    )
+
+
+def _call_page_inspection(
+    client: AgentClient,
+    subcmd: str,
+    args: argparse.Namespace,
+) -> ActionResponse:
+    if subcmd == "info":
+        return client.page_info(session_id=args.session)
+    if subcmd == "goto":
+        return client.goto(args.url, session_id=args.session)
+    if subcmd == "state":
+        return client.page_state(session_id=args.session)
+    if subcmd == "dom":
+        dom_opts = DomSnapshotOptions(
+            output_format=DomFormat(args.format),
+            selector=args.selector,
+            max_depth=args.max_depth,
+            max_nodes=args.max_nodes,
+            max_chars=args.max_chars,
+            pierce_shadow=args.pierce_shadow,
+            include_attributes=args.include_attributes,
+            assign_refs=args.assign_refs,
+        )
+        return client.page_dom(dom_opts, session_id=args.session)
+    ax_opts = AxTreeOptions(
+        compact=args.compact,
+        interactive_only=args.interactive_only,
+        max_depth=args.max_depth,
+        max_nodes=args.max_nodes,
+        frame_id=args.frame_id,
+        raw=args.raw,
+        assign_refs=args.assign_refs,
+    )
+    return client.page_axtree(ax_opts, session_id=args.session)
+
+
+def _call_page_click(client: AgentClient, args: argparse.Namespace) -> ActionResponse:
+    target = _resolve_cli_target(args, required=True, allow_coordinates=True)
+    if target is None:
+        msg = "Target is required."
+        raise InvalidRequestError(msg)
+    return client.page_click(
+        ClickOptions(
+            target=target,
+            button=MouseButton(args.button),
+            click_count=args.click_count,
+            modifiers=tuple(args.modifiers),
+            force=args.force,
+            timeout_ms=args.timeout_ms,
+        ),
+        session_id=args.session,
+    )
+
+
+def _call_page_hover(client: AgentClient, args: argparse.Namespace) -> ActionResponse:
+    target = _resolve_cli_target(args, required=True, allow_coordinates=True)
+    if target is None:
+        msg = "Target is required."
+        raise InvalidRequestError(msg)
+    return client.page_hover(
+        HoverOptions(target=target, force=args.force, timeout_ms=args.timeout_ms),
+        session_id=args.session,
+    )
+
+
+def _call_page_scroll(client: AgentClient, args: argparse.Namespace) -> ActionResponse:
+    target = _resolve_cli_target(args, required=False, allow_coordinates=True)
+    direction = ScrollDirection(args.direction) if args.direction is not None else None
+    return client.page_scroll(
+        ScrollOptions(
+            target=target,
+            direction=direction,
+            amount=args.amount,
+            delta_x=args.delta_x,
+            delta_y=args.delta_y,
+            to_top=args.to_top,
+            to_bottom=args.to_bottom,
+        ),
+        session_id=args.session,
+    )
+
+
+def _call_page_select(client: AgentClient, args: argparse.Namespace) -> ActionResponse:
+    target = _resolve_cli_target(args, required=True, allow_coordinates=False)
+    if target is None:
+        msg = "Target is required."
+        raise InvalidRequestError(msg)
+    return client.page_select(
+        SelectOptions(
+            target=target,
+            values=tuple(args.values),
+            labels=tuple(args.labels),
+            indexes=tuple(args.indexes),
+            timeout_ms=args.timeout_ms,
+        ),
+        session_id=args.session,
+    )
+
+
+def _call_page_check(
+    client: AgentClient,
+    args: argparse.Namespace,
+    *,
+    checked: bool,
+) -> ActionResponse:
+    target = _resolve_cli_target(args, required=True, allow_coordinates=False)
+    if target is None:
+        msg = "Target is required."
+        raise InvalidRequestError(msg)
+    opts = CheckOptions(
+        target=target,
+        checked=checked,
+        force=args.force,
+        timeout_ms=args.timeout_ms,
+    )
+    if checked:
+        return client.page_check(opts, session_id=args.session)
+    return client.page_uncheck(opts, session_id=args.session)
+
+
+def _call_page_screenshot(client: AgentClient, args: argparse.Namespace) -> ActionResponse:
+    target = _resolve_cli_target(args, required=False, allow_coordinates=False)
+    opts = ScreenshotOptions(
+        target=target,
+        path=args.path,
+        full_page=args.full_page,
+        image_format=ScreenshotFormat(args.format),
+        quality=args.quality,
+        include_base64=args.include_base64,
+        timeout_ms=args.timeout_ms,
+    )
+    return client.page_screenshot(opts, session_id=args.session)
+
+
+def _call_page_upload(client: AgentClient, args: argparse.Namespace) -> ActionResponse:
+    operands = list(args.operands)
+    has_flag = args.ref is not None or args.selector is not None
+    if has_flag:
+        target = ElementTarget(ref=args.ref, selector=args.selector)
+        files = tuple(operands)
+    else:
+        if len(operands) < _UPLOAD_PAIR_MIN_ARGS:
+            msg = "Specify `<target> <file>...`, or pass --ref/--selector with `<file>...`."
+            raise InvalidRequestError(msg, details={"field": "files"})
+        target = ElementTarget.parse_cli_target(operands[0])
+        files = tuple(operands[1:])
+    opts = UploadOptions(target=target, files=files, timeout_ms=args.timeout_ms)
+    return client.page_upload(opts, session_id=args.session)
+
+
+def _resolve_prefixed_cli_target(args: argparse.Namespace, prefix: str) -> ElementTarget:
+    pos_val = getattr(args, prefix, None)
+    flag_ref = getattr(args, f"{prefix}_ref", None)
+    flag_selector = getattr(args, f"{prefix}_selector", None)
+    flag_x = getattr(args, f"{prefix}_x", None)
+    flag_y = getattr(args, f"{prefix}_y", None)
+    has_explicit = any(val is not None for val in (flag_ref, flag_selector, flag_x, flag_y))
+    if pos_val is not None and has_explicit:
+        msg = (
+            f"Do not combine positional {prefix} with "
+            f"--{prefix}-ref/--{prefix}-selector/--{prefix}-x/--{prefix}-y."
+        )
+        raise InvalidRequestError(msg, details={"field": prefix})
+    if pos_val is not None:
+        target = ElementTarget.parse_cli_target(pos_val)
+    else:
+        target = ElementTarget(ref=flag_ref, selector=flag_selector, x=flag_x, y=flag_y)
+    target.require_target(allow_coordinates=True)
+    return target
+
+
+def _call_page_drag(client: AgentClient, args: argparse.Namespace) -> ActionResponse:
+    source = _resolve_prefixed_cli_target(args, "source")
+    target = _resolve_prefixed_cli_target(args, "target")
+    opts = DragOptions(
+        source=source,
+        target=target,
+        steps=args.steps,
+        timeout_ms=args.timeout_ms,
+    )
+    return client.page_drag(opts, session_id=args.session)
+
+
+def _page_dispatch_table() -> dict[
+    str,
+    Callable[[AgentClient, argparse.Namespace], ActionResponse],
+]:
+    return {
+        "click": _call_page_click,
+        "hover": _call_page_hover,
+        "scroll": _call_page_scroll,
+        "fill": lambda client, args: client.page_fill(
+            _resolve_fill_args(args),
+            session_id=args.session,
+        ),
+        "type": lambda client, args: client.page_type(
+            TypeOptions(
+                text=args.text,
+                target=_resolve_cli_target(args, required=False, allow_coordinates=False),
+                clear=args.clear,
+                submit=args.submit,
+                delay_ms=args.delay_ms,
+                timeout_ms=args.timeout_ms,
+            ),
+            session_id=args.session,
+        ),
+        "press": lambda client, args: client.page_press(
+            PressOptions(
+                key=args.key,
+                target=_resolve_cli_target(args, required=False, allow_coordinates=False),
+                timeout_ms=args.timeout_ms,
+            ),
+            session_id=args.session,
+        ),
+        "select": _call_page_select,
+        "check": lambda client, args: _call_page_check(client, args, checked=True),
+        "uncheck": lambda client, args: _call_page_check(client, args, checked=False),
+        "back": lambda client, args: client.page_back(session_id=args.session),
+        "forward": lambda client, args: client.page_forward(session_id=args.session),
+        "reload": lambda client, args: client.page_reload(session_id=args.session),
+        "wait": lambda client, args: client.page_wait(
+            WaitOptions(
+                duration_ms=args.ms,
+                selector=args.selector,
+                state=WaitState(args.state),
+                text=args.text,
+                url=args.url,
+                load_state=LoadState(args.load_state) if args.load_state else None,
+                timeout_ms=args.timeout_ms,
+            ),
+            session_id=args.session,
+        ),
+        "screenshot": _call_page_screenshot,
+        "upload": _call_page_upload,
+        "drag": _call_page_drag,
+        "dialog": lambda client, args: client.page_dialog(
+            DialogOptions(
+                action=DialogAction(args.dialog_action),
+                prompt_text=args.prompt_text,
+                persistent=args.persistent,
+                arm=args.arm,
+            ),
+            session_id=args.session,
+        ),
+    }
+
+
 def _handle_page(
     args: argparse.Namespace,
     *,
@@ -493,45 +1262,13 @@ def _handle_page(
         build_parser().parse_args(["page", "--help"])
         return 0
 
-    dom_opts = (
-        DomSnapshotOptions(
-            output_format=DomFormat(args.format),
-            selector=args.selector,
-            max_depth=args.max_depth,
-            max_nodes=args.max_nodes,
-            max_chars=args.max_chars,
-            pierce_shadow=args.pierce_shadow,
-            include_attributes=args.include_attributes,
-            assign_refs=args.assign_refs,
-        )
-        if subcmd == "dom"
-        else None
-    )
-    ax_opts = (
-        AxTreeOptions(
-            compact=args.compact,
-            interactive_only=args.interactive_only,
-            max_depth=args.max_depth,
-            max_nodes=args.max_nodes,
-            frame_id=args.frame_id,
-            raw=args.raw,
-            assign_refs=args.assign_refs,
-        )
-        if subcmd == "axtree"
-        else None
-    )
-
+    handlers = _page_dispatch_table()
     with AgentClient.connect(socket_path, auto_start=True) as client:
-        if subcmd == "info":
-            response = client.page_info(session_id=args.session)
-        elif subcmd == "goto":
-            response = client.goto(args.url, session_id=args.session)
-        elif subcmd == "state":
-            response = client.page_state(session_id=args.session)
-        elif subcmd == "dom":
-            response = client.page_dom(dom_opts, session_id=args.session)
+        handler = handlers.get(subcmd)
+        if handler is not None:
+            response = handler(client, args)
         else:
-            response = client.page_axtree(ax_opts, session_id=args.session)
+            response = _call_page_inspection(client, subcmd, args)
 
     sys.stdout.write(f"{format_response(response, as_json=as_json)}\n")
     return 0 if response.ok else 1

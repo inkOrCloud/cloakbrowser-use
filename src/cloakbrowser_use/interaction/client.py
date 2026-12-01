@@ -23,6 +23,21 @@ if TYPE_CHECKING:
     from typing_extensions import Self
 
     from cloakbrowser_use.interaction.transport import ServiceTransport
+    from cloakbrowser_use.protocol.interaction import (
+        CheckOptions,
+        ClickOptions,
+        DialogOptions,
+        DragOptions,
+        FillOptions,
+        HoverOptions,
+        PressOptions,
+        ScreenshotOptions,
+        ScrollOptions,
+        SelectOptions,
+        TypeOptions,
+        UploadOptions,
+        WaitOptions,
+    )
     from cloakbrowser_use.protocol.messages import ActionResponse
     from cloakbrowser_use.protocol.page import AxTreeOptions, DomSnapshotOptions
     from cloakbrowser_use.protocol.session import SessionConfig
@@ -70,6 +85,74 @@ class AsyncSessionProxy:
     ) -> ActionResponse:
         """Fetch the accessibility tree snapshot for this session's active page."""
         return await self.client.page_axtree(options, session_id=self.session_id)
+
+    async def page_click(self, options: ClickOptions) -> ActionResponse:
+        """Click an element ref, CSS selector, or viewport coordinates."""
+        return await self.client.page_click(options, session_id=self.session_id)
+
+    async def page_hover(self, options: HoverOptions) -> ActionResponse:
+        """Hover over an element ref, CSS selector, or viewport coordinates."""
+        return await self.client.page_hover(options, session_id=self.session_id)
+
+    async def page_scroll(self, options: ScrollOptions | None = None) -> ActionResponse:
+        """Scroll the active page, container, or element into view."""
+        return await self.client.page_scroll(options, session_id=self.session_id)
+
+    async def page_fill(self, options: FillOptions) -> ActionResponse:
+        """Focus and fill an input element by ref or CSS selector."""
+        return await self.client.page_fill(options, session_id=self.session_id)
+
+    async def page_type(self, options: TypeOptions) -> ActionResponse:
+        """Type text into an optional target or currently focused element."""
+        return await self.client.page_type(options, session_id=self.session_id)
+
+    async def page_press(self, options: PressOptions) -> ActionResponse:
+        """Press a keyboard key or shortcut."""
+        return await self.client.page_press(options, session_id=self.session_id)
+
+    async def page_select(self, options: SelectOptions) -> ActionResponse:
+        """Select option(s) inside a <select> element."""
+        return await self.client.page_select(options, session_id=self.session_id)
+
+    async def page_check(self, options: CheckOptions) -> ActionResponse:
+        """Idempotently check a checkbox or radio input."""
+        return await self.client.page_check(options, session_id=self.session_id)
+
+    async def page_uncheck(self, options: CheckOptions) -> ActionResponse:
+        """Idempotently uncheck a checkbox input."""
+        return await self.client.page_uncheck(options, session_id=self.session_id)
+
+    async def page_back(self) -> ActionResponse:
+        """Navigate back in history on this session's active tab."""
+        return await self.client.page_back(session_id=self.session_id)
+
+    async def page_forward(self) -> ActionResponse:
+        """Navigate forward in history on this session's active tab."""
+        return await self.client.page_forward(session_id=self.session_id)
+
+    async def page_reload(self) -> ActionResponse:
+        """Reload this session's active page."""
+        return await self.client.page_reload(session_id=self.session_id)
+
+    async def page_wait(self, options: WaitOptions) -> ActionResponse:
+        """Wait for a duration, selector state, text, URL, or load state."""
+        return await self.client.page_wait(options, session_id=self.session_id)
+
+    async def page_screenshot(self, options: ScreenshotOptions | None = None) -> ActionResponse:
+        """Capture a viewport, full-page, or element screenshot."""
+        return await self.client.page_screenshot(options, session_id=self.session_id)
+
+    async def page_upload(self, options: UploadOptions) -> ActionResponse:
+        """Attach one or more local files to a file input element."""
+        return await self.client.page_upload(options, session_id=self.session_id)
+
+    async def page_drag(self, options: DragOptions) -> ActionResponse:
+        """Drag smoothly from a source target to a destination target."""
+        return await self.client.page_drag(options, session_id=self.session_id)
+
+    async def page_dialog(self, options: DialogOptions | None = None) -> ActionResponse:
+        """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
+        return await self.client.page_dialog(options, session_id=self.session_id)
 
     async def send_cdp(
         self,
@@ -224,6 +307,149 @@ class AsyncAgentClient:
         params = options.to_dict() if options is not None else {}
         return await self.execute("page.axtree", session_id=session_id, params=params)
 
+    async def page_click(
+        self,
+        options: ClickOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Click an element ref, CSS selector, or viewport coordinates."""
+        return await self.execute("page.click", session_id=session_id, params=options.to_dict())
+
+    async def page_hover(
+        self,
+        options: HoverOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Hover over an element ref, CSS selector, or viewport coordinates."""
+        return await self.execute("page.hover", session_id=session_id, params=options.to_dict())
+
+    async def page_scroll(
+        self,
+        options: ScrollOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Scroll the active page, container, or element into view."""
+        params = options.to_dict() if options is not None else {}
+        return await self.execute("page.scroll", session_id=session_id, params=params)
+
+    async def page_fill(
+        self,
+        options: FillOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Focus and fill an input element by ref or CSS selector."""
+        return await self.execute("page.fill", session_id=session_id, params=options.to_dict())
+
+    async def page_type(
+        self,
+        options: TypeOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Type text into an optional target or currently focused element."""
+        return await self.execute("page.type", session_id=session_id, params=options.to_dict())
+
+    async def page_press(
+        self,
+        options: PressOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Press a keyboard key or shortcut."""
+        return await self.execute("page.press", session_id=session_id, params=options.to_dict())
+
+    async def page_select(
+        self,
+        options: SelectOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Select option(s) inside a <select> element."""
+        return await self.execute("page.select", session_id=session_id, params=options.to_dict())
+
+    async def page_check(
+        self,
+        options: CheckOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Idempotently check a checkbox or radio input."""
+        return await self.execute("page.check", session_id=session_id, params=options.to_dict())
+
+    async def page_uncheck(
+        self,
+        options: CheckOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Idempotently uncheck a checkbox input."""
+        params = options.to_dict()
+        params["checked"] = False
+        return await self.execute("page.uncheck", session_id=session_id, params=params)
+
+    async def page_back(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
+        """Navigate back in history on the active tab."""
+        return await self.execute("page.back", session_id=session_id)
+
+    async def page_forward(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
+        """Navigate forward in history on the active tab."""
+        return await self.execute("page.forward", session_id=session_id)
+
+    async def page_reload(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
+        """Reload the active page."""
+        return await self.execute("page.reload", session_id=session_id)
+
+    async def page_wait(
+        self,
+        options: WaitOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Wait for a duration, selector state, text, URL, or load state."""
+        return await self.execute("page.wait", session_id=session_id, params=options.to_dict())
+
+    async def page_screenshot(
+        self,
+        options: ScreenshotOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Capture a viewport, full-page, or element screenshot."""
+        params = options.to_dict() if options is not None else {}
+        return await self.execute("page.screenshot", session_id=session_id, params=params)
+
+    async def page_upload(
+        self,
+        options: UploadOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Attach one or more local files to a file input element."""
+        return await self.execute("page.upload", session_id=session_id, params=options.to_dict())
+
+    async def page_drag(
+        self,
+        options: DragOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Drag smoothly from a source target to a destination target."""
+        return await self.execute("page.drag", session_id=session_id, params=options.to_dict())
+
+    async def page_dialog(
+        self,
+        options: DialogOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
+        params = options.to_dict() if options is not None else {}
+        return await self.execute("page.dialog", session_id=session_id, params=params)
+
     async def send_cdp(
         self,
         method: str,
@@ -338,6 +564,74 @@ class SessionProxy:
     ) -> ActionResponse:
         """Fetch the accessibility tree snapshot for this session's active page."""
         return self.client.page_axtree(options, session_id=self.session_id)
+
+    def page_click(self, options: ClickOptions) -> ActionResponse:
+        """Click an element ref, CSS selector, or viewport coordinates."""
+        return self.client.page_click(options, session_id=self.session_id)
+
+    def page_hover(self, options: HoverOptions) -> ActionResponse:
+        """Hover over an element ref, CSS selector, or viewport coordinates."""
+        return self.client.page_hover(options, session_id=self.session_id)
+
+    def page_scroll(self, options: ScrollOptions | None = None) -> ActionResponse:
+        """Scroll the active page, container, or element into view."""
+        return self.client.page_scroll(options, session_id=self.session_id)
+
+    def page_fill(self, options: FillOptions) -> ActionResponse:
+        """Focus and fill an input element by ref or CSS selector."""
+        return self.client.page_fill(options, session_id=self.session_id)
+
+    def page_type(self, options: TypeOptions) -> ActionResponse:
+        """Type text into an optional target or currently focused element."""
+        return self.client.page_type(options, session_id=self.session_id)
+
+    def page_press(self, options: PressOptions) -> ActionResponse:
+        """Press a keyboard key or shortcut."""
+        return self.client.page_press(options, session_id=self.session_id)
+
+    def page_select(self, options: SelectOptions) -> ActionResponse:
+        """Select option(s) inside a <select> element."""
+        return self.client.page_select(options, session_id=self.session_id)
+
+    def page_check(self, options: CheckOptions) -> ActionResponse:
+        """Idempotently check a checkbox or radio input."""
+        return self.client.page_check(options, session_id=self.session_id)
+
+    def page_uncheck(self, options: CheckOptions) -> ActionResponse:
+        """Idempotently uncheck a checkbox input."""
+        return self.client.page_uncheck(options, session_id=self.session_id)
+
+    def page_back(self) -> ActionResponse:
+        """Navigate back in history on this session's active tab."""
+        return self.client.page_back(session_id=self.session_id)
+
+    def page_forward(self) -> ActionResponse:
+        """Navigate forward in history on this session's active tab."""
+        return self.client.page_forward(session_id=self.session_id)
+
+    def page_reload(self) -> ActionResponse:
+        """Reload this session's active page."""
+        return self.client.page_reload(session_id=self.session_id)
+
+    def page_wait(self, options: WaitOptions) -> ActionResponse:
+        """Wait for a duration, selector state, text, URL, or load state."""
+        return self.client.page_wait(options, session_id=self.session_id)
+
+    def page_screenshot(self, options: ScreenshotOptions | None = None) -> ActionResponse:
+        """Capture a viewport, full-page, or element screenshot."""
+        return self.client.page_screenshot(options, session_id=self.session_id)
+
+    def page_upload(self, options: UploadOptions) -> ActionResponse:
+        """Attach one or more local files to a file input element."""
+        return self.client.page_upload(options, session_id=self.session_id)
+
+    def page_drag(self, options: DragOptions) -> ActionResponse:
+        """Drag smoothly from a source target to a destination target."""
+        return self.client.page_drag(options, session_id=self.session_id)
+
+    def page_dialog(self, options: DialogOptions | None = None) -> ActionResponse:
+        """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
+        return self.client.page_dialog(options, session_id=self.session_id)
 
     def send_cdp(
         self,
@@ -494,6 +788,172 @@ class AgentClient:
         """Capture and compact the accessibility tree of the active page."""
         return self._loop.run_until_complete(
             self._async_client.page_axtree(options, session_id=session_id)
+        )
+
+    def page_click(
+        self,
+        options: ClickOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Click an element ref, CSS selector, or viewport coordinates."""
+        return self._loop.run_until_complete(
+            self._async_client.page_click(options, session_id=session_id)
+        )
+
+    def page_hover(
+        self,
+        options: HoverOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Hover over an element ref, CSS selector, or viewport coordinates."""
+        return self._loop.run_until_complete(
+            self._async_client.page_hover(options, session_id=session_id)
+        )
+
+    def page_scroll(
+        self,
+        options: ScrollOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Scroll the active page, container, or element into view."""
+        return self._loop.run_until_complete(
+            self._async_client.page_scroll(options, session_id=session_id)
+        )
+
+    def page_fill(
+        self,
+        options: FillOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Focus and fill an input element by ref or CSS selector."""
+        return self._loop.run_until_complete(
+            self._async_client.page_fill(options, session_id=session_id)
+        )
+
+    def page_type(
+        self,
+        options: TypeOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Type text into an optional target or currently focused element."""
+        return self._loop.run_until_complete(
+            self._async_client.page_type(options, session_id=session_id)
+        )
+
+    def page_press(
+        self,
+        options: PressOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Press a keyboard key or shortcut."""
+        return self._loop.run_until_complete(
+            self._async_client.page_press(options, session_id=session_id)
+        )
+
+    def page_select(
+        self,
+        options: SelectOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Select option(s) inside a <select> element."""
+        return self._loop.run_until_complete(
+            self._async_client.page_select(options, session_id=session_id)
+        )
+
+    def page_check(
+        self,
+        options: CheckOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Idempotently check a checkbox or radio input."""
+        return self._loop.run_until_complete(
+            self._async_client.page_check(options, session_id=session_id)
+        )
+
+    def page_uncheck(
+        self,
+        options: CheckOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Idempotently uncheck a checkbox input."""
+        return self._loop.run_until_complete(
+            self._async_client.page_uncheck(options, session_id=session_id)
+        )
+
+    def page_back(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
+        """Navigate back in history on the active tab."""
+        return self._loop.run_until_complete(self._async_client.page_back(session_id=session_id))
+
+    def page_forward(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
+        """Navigate forward in history on the active tab."""
+        return self._loop.run_until_complete(self._async_client.page_forward(session_id=session_id))
+
+    def page_reload(self, *, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
+        """Reload the active page."""
+        return self._loop.run_until_complete(self._async_client.page_reload(session_id=session_id))
+
+    def page_wait(
+        self,
+        options: WaitOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Wait for a duration, selector state, text, URL, or load state."""
+        return self._loop.run_until_complete(
+            self._async_client.page_wait(options, session_id=session_id)
+        )
+
+    def page_screenshot(
+        self,
+        options: ScreenshotOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Capture a viewport, full-page, or element screenshot."""
+        return self._loop.run_until_complete(
+            self._async_client.page_screenshot(options, session_id=session_id)
+        )
+
+    def page_upload(
+        self,
+        options: UploadOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Attach one or more local files to a file input element."""
+        return self._loop.run_until_complete(
+            self._async_client.page_upload(options, session_id=session_id)
+        )
+
+    def page_drag(
+        self,
+        options: DragOptions,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Drag smoothly from a source target to a destination target."""
+        return self._loop.run_until_complete(
+            self._async_client.page_drag(options, session_id=session_id)
+        )
+
+    def page_dialog(
+        self,
+        options: DialogOptions | None = None,
+        *,
+        session_id: str = DEFAULT_SESSION_ID,
+    ) -> ActionResponse:
+        """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
+        return self._loop.run_until_complete(
+            self._async_client.page_dialog(options, session_id=session_id)
         )
 
     def send_cdp(
