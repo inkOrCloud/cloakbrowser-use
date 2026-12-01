@@ -16,6 +16,7 @@
 | Need | File |
 |------|------|
 | Overview & CLI examples | `README.md` |
+| Project TODOs | `TODO.md` |
 | Build, scripts & lint config | `pyproject.toml` |
 | Shared protocol contracts | `src/cloakbrowser_use/protocol/` |
 | Page contracts & options | `src/cloakbrowser_use/protocol/page.py` |
@@ -38,6 +39,7 @@
 - Scope element refs (`e1` / `@e1` -> `backend_node_id`) per `tab_id` via `ElementRefRegistry`, and clear tab refs on navigation (`goto`, `back`/`forward`/`reload`, or `url_changed`), tab close, and session close.
 - Never pass `--remote-debugging-port` to `launch_shared` or `launch_isolated` sessions; use `mode="cdp"` (`connect_over_cdp`) for external endpoints, auto-patching with `cloakbrowser.human.patch_browser_async` when `humanize=True` and disconnecting via `playwright.stop()` without closing the external browser.
 - Scope JS dialog state per `tab_id` via `DialogManager` (cleared on tab/session close) and offload blocking file I/O (screenshots, uploads) via `asyncio.to_thread`.
+- Keep `page.eval` CSP-safe (no JS `eval()` wrapper), non-truncating, and free of `bring_to_front()` / `Runtime.enable`; raise `EvalError` (`EVAL_ERROR`) on JS exceptions or unserializable returns.
 - Keep `tab.close` rejecting the last remaining tab with `InvalidRequestError` (callers must use `session.close`).
 - Add new page CLI commands under `cbu page <subcommand>` (`src/cloakbrowser_use/interaction/cli.py`) while keeping `cbu goto` and `cbu page-info` as backwards-compatible aliases.
 - Use `tempfile.TemporaryDirectory(prefix="cbu_")` for Unix socket paths in tests to stay under Linux's 108-byte `AF_UNIX` limit.

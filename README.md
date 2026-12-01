@@ -66,6 +66,8 @@ cbu page screenshot --path ./page.png --full-page --session work
 cbu page upload "#file-input" ./resume.pdf --session work
 cbu page drag e1 "#dropzone" --steps 12 --session work
 cbu page dialog accept --prompt-text "confirm" --session work
+cbu page eval "document.title" --session work --json
+cbu page eval "(el) => el.innerText" --ref e1 --session work
 cbu page back --session work
 cbu page forward --session work
 cbu page reload --session work
@@ -88,6 +90,7 @@ from cloakbrowser_use import (
     DialogAction,
     DialogOptions,
     ElementTarget,
+    EvalOptions,
     FillOptions,
     ScreenshotOptions,
     ScrollDirection,
@@ -106,6 +109,7 @@ with AgentClient.connect() as client:
     sess.page_scroll(ScrollOptions(direction=ScrollDirection.DOWN, amount=600))
     sess.page_screenshot(ScreenshotOptions(path="./page.png"))
     sess.page_dialog(DialogOptions(action=DialogAction.ACCEPT))
+    print(sess.page_eval(EvalOptions(expression="document.title")).data)
     tab2 = sess.create_tab("https://example.org")
     print(sess.list_tabs().data)
     sess.switch_tab("t1")
