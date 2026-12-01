@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 
 from cloakbrowser_use.protocol.errors import InvalidRequestError
 from cloakbrowser_use.protocol.session import DEFAULT_SESSION_ID, SessionConfig
+from cloakbrowser_use.protocol.session_info import SessionInfoOptions
+from cloakbrowser_use.service.core_actions.params import optional_bool_param
 from cloakbrowser_use.service.router import ActionSpec
 
 if TYPE_CHECKING:
@@ -59,9 +61,10 @@ async def _handle_session_list(ctx: ActionContext) -> dict[str, object]:
 
 async def _handle_session_info(ctx: ActionContext) -> dict[str, object]:
     session_id = ctx.request.session_id or DEFAULT_SESSION_ID
+    include_tabs = optional_bool_param(ctx.request.params, "include_tabs", default=True)
     record = await ctx.session_manager.get_session(session_id)
-    summary = await record.to_summary(include_page=True)
-    return summary.to_dict()
+    info = await record.build_info(SessionInfoOptions(include_tabs=include_tabs))
+    return info.to_dict()
 
 
 async def _handle_session_close(ctx: ActionContext) -> dict[str, object]:
@@ -96,7 +99,7 @@ def register_system_actions(router: ActionRouter) -> None:
         ActionSpec(
             name="session.info",
             handler=_handle_session_info,
-            description="Inspect a specific active browser session.",
+            description="Inspect runtime status, config, and tabs of an active browser session.",
         ),
         ActionSpec(
             name="session.close",

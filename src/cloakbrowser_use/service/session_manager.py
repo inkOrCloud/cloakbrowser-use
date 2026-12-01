@@ -12,13 +12,28 @@ from typing import TYPE_CHECKING
 
 from cloakbrowser_use.protocol.errors import SessionAlreadyExistsError, SessionNotFoundError
 from cloakbrowser_use.protocol.session import SessionConfig, SessionSummary
+from cloakbrowser_use.protocol.session_info import (
+    SessionInfo,
+    SessionInfoOptions,
+    SessionState,
+    redact_proxy,
+)
 
 if TYPE_CHECKING:
     from cloakbrowser_use.service.driver import BrowserConnectionProtocol, BrowserDriverProtocol
 
 
+MS_PER_SECOND = 1000
+
+
 def _utc_now() -> str:
     return datetime.now(tz=timezone.utc).isoformat()
+
+
+def _elapsed_ms(since: str) -> int:
+    started = datetime.fromisoformat(since)
+    elapsed = datetime.now(tz=timezone.utc) - started
+    return max(0, int(elapsed.total_seconds() * MS_PER_SECOND))
 
 
 @dataclass
@@ -63,6 +78,31 @@ class SessionRecord:
             active_tab_id=self.connection.active_tab_id,
             active_url=active_url,
             active_title=active_title,
+        )
+
+    async def build_info(self, options: SessionInfoOptions | None = None) -> SessionInfo:
+        """Build a detailed status snapshot without taking the lock or touching the session."""
+        resolved = options or SessionInfoOptions()
+        connected = self.connection.snapshot().connected
+        summary = await self.to_summary(include_page=connected)
+        snapshot = self.connection.snapshot()
+        if not snapshot.connected:
+            state = SessionState.DISCONNECTED
+        elif self.lock.locked():
+            state = SessionState.BUSY
+        else:
+            state = SessionState.IDLE
+        config = self.config.to_dict()
+        config["proxy"] = redact_proxy(self.config.proxy)
+        return SessionInfo(
+            summary=summary,
+            state=state,
+            connected=snapshot.connected,
+            uptime_ms=_elapsed_ms(self.created_at),
+            idle_ms=_elapsed_ms(self.last_used_at),
+            config=config,
+            tab_count=len(snapshot.tabs),
+            tabs=snapshot.tabs if resolved.include_tabs else None,
         )
 
 
