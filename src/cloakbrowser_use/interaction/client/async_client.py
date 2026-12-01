@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from cloakbrowser_use.interaction.transport import ServiceTransport
     from cloakbrowser_use.protocol.messages import ActionResponse
     from cloakbrowser_use.protocol.session import SessionConfig
+    from cloakbrowser_use.protocol.session_info import SessionInfoOptions
     from cloakbrowser_use.service.runtime import BrowserService
 
 
@@ -104,9 +105,14 @@ class AsyncAgentClient(AsyncPageMixin, AsyncTabMixin):
         """List all active sessions on the service."""
         return await self.execute("session.list", session_id=None)
 
-    async def session_info(self, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
-        """Inspect a specific session."""
-        return await self.execute("session.info", session_id=session_id)
+    async def session_info(
+        self,
+        session_id: str = DEFAULT_SESSION_ID,
+        options: SessionInfoOptions | None = None,
+    ) -> ActionResponse:
+        """Inspect runtime status, configuration, and tabs of a specific session."""
+        params = options.to_params() if options is not None else None
+        return await self.execute("session.info", session_id=session_id, params=params)
 
     async def close_session(self, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
         """Close a specific session."""

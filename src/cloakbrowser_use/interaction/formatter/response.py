@@ -14,6 +14,7 @@ from cloakbrowser_use.interaction.formatter.page_views import (
     _format_page_dom,
     _format_page_state,
 )
+from cloakbrowser_use.interaction.formatter.session_info import _format_session_info
 
 if TYPE_CHECKING:
     from cloakbrowser_use.protocol.messages import ActionResponse, DaemonStatus
@@ -79,6 +80,8 @@ def format_response(response: ActionResponse, *, as_json: bool = False) -> str:
             lines.extend(_format_page_dom(response.data))
         elif response.action == "page.axtree":
             lines.extend(_format_page_axtree(response.data))
+        elif response.action == "session.info":
+            lines.extend(_format_session_info(response.data))
         elif response.action in _PAGE_INTERACTION_ACTIONS:
             lines.extend(_format_page_interaction(response.data))
         else:

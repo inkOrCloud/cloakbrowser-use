@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from cloakbrowser_use.protocol.messages import ActionResponse
     from cloakbrowser_use.protocol.page import AxTreeOptions, DomSnapshotOptions
     from cloakbrowser_use.protocol.session import SessionConfig
+    from cloakbrowser_use.protocol.session_info import SessionInfoOptions
 
 
 class AsyncSessionProxy:
@@ -42,9 +43,9 @@ class AsyncSessionProxy:
         """Create this session explicitly on the service layer."""
         return await self.client.create_session(self.session_id, config=config)
 
-    async def info(self) -> ActionResponse:
-        """Inspect this session's metadata and active connection ID."""
-        return await self.client.session_info(self.session_id)
+    async def info(self, options: SessionInfoOptions | None = None) -> ActionResponse:
+        """Inspect this session's runtime status, configuration, and tabs."""
+        return await self.client.session_info(self.session_id, options)
 
     async def goto(self, url: str) -> ActionResponse:
         """Navigate this session's active page to a URL."""

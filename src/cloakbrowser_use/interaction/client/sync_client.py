@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from cloakbrowser_use.interaction.transport import ServiceTransport
     from cloakbrowser_use.protocol.messages import ActionResponse
     from cloakbrowser_use.protocol.session import SessionConfig
+    from cloakbrowser_use.protocol.session_info import SessionInfoOptions
     from cloakbrowser_use.service.runtime import BrowserService
 
 
@@ -108,9 +109,13 @@ class AgentClient(PageMixin, TabMixin):
         """List all active sessions on the service."""
         return self._loop.run_until_complete(self._async_client.list_sessions())
 
-    def session_info(self, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
-        """Inspect a specific session."""
-        return self._loop.run_until_complete(self._async_client.session_info(session_id))
+    def session_info(
+        self,
+        session_id: str = DEFAULT_SESSION_ID,
+        options: SessionInfoOptions | None = None,
+    ) -> ActionResponse:
+        """Inspect runtime status, configuration, and tabs of a specific session."""
+        return self._loop.run_until_complete(self._async_client.session_info(session_id, options))
 
     def close_session(self, session_id: str = DEFAULT_SESSION_ID) -> ActionResponse:
         """Close a specific session."""

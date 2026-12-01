@@ -70,6 +70,13 @@ def _add_session_parser(
         help="Inspect an active session.",
     )
     info_parser.add_argument("--session", default=DEFAULT_SESSION_ID, help="Session ID.")
+    info_parser.add_argument(
+        "--no-tabs",
+        action="store_false",
+        dest="include_tabs",
+        default=True,
+        help="Omit per-tab status from the session info output.",
+    )
 
     close_parser = session_sub.add_parser(
         "close",

@@ -13,6 +13,7 @@ from cloakbrowser_use.interaction.cli.parsers import build_parser
 from cloakbrowser_use.interaction.client import AgentClient
 from cloakbrowser_use.interaction.formatter import format_daemon_status, format_response
 from cloakbrowser_use.protocol.session import SessionConfig, SessionMode
+from cloakbrowser_use.protocol.session_info import SessionInfoOptions
 from cloakbrowser_use.service.daemon import (
     probe_daemon,
     spawn_daemon_process,
@@ -98,7 +99,10 @@ def _handle_session(
         elif subcmd == "list":
             response = client.list_sessions()
         elif subcmd == "info":
-            response = client.session_info(args.session)
+            response = client.session_info(
+                args.session,
+                SessionInfoOptions(include_tabs=args.include_tabs),
+            )
         else:
             response = client.close_session(args.session)
 

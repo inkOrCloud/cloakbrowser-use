@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from cloakbrowser_use.protocol.messages import ActionResponse
     from cloakbrowser_use.protocol.page import AxTreeOptions, DomSnapshotOptions
     from cloakbrowser_use.protocol.session import SessionConfig
+    from cloakbrowser_use.protocol.session_info import SessionInfoOptions
 
 
 class SessionProxy:
@@ -42,9 +43,9 @@ class SessionProxy:
         """Create this session explicitly on the service layer."""
         return self.client.create_session(self.session_id, config=config)
 
-    def info(self) -> ActionResponse:
-        """Inspect this session's metadata and active connection ID."""
-        return self.client.session_info(self.session_id)
+    def info(self, options: SessionInfoOptions | None = None) -> ActionResponse:
+        """Inspect this session's runtime status, configuration, and tabs."""
+        return self.client.session_info(self.session_id, options)
 
     def goto(self, url: str) -> ActionResponse:
         """Navigate this session's active page to a URL."""
