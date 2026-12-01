@@ -21,6 +21,7 @@ from cloakbrowser_use.service.page_interactor.context import (
     _finalize_action,
 )
 from cloakbrowser_use.service.page_interactor.errors import _run_selector_with_retry
+from cloakbrowser_use.service.page_interactor.occlusion import _resolve_actionable_ref_box
 from cloakbrowser_use.service.page_interactor.scripts import _CHECK_STATE_JS, _SELECT_OPTION_JS
 
 if TYPE_CHECKING:
@@ -137,7 +138,12 @@ async def _check_by_ref(
     ref: str,
     options: CheckOptions,
 ) -> tuple[dict[str, object], bool, bool]:
-    entry, box = await _resolve_ref_box(ctx, ref)
+    entry, box = await _resolve_actionable_ref_box(
+        ctx,
+        ref,
+        force=options.force,
+        timeout_ms=options.timeout_ms,
+    )
     state = await _call_on_backend_node(ctx, ref, entry.backend_node_id, _CHECK_STATE_JS)
     if not isinstance(state, dict) or state.get("checked") is None:
         raise ElementNotActionableError(ref, reason=f"Element ref '{ref}' is not checkable.")

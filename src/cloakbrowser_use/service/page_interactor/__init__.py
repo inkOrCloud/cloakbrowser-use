@@ -85,6 +85,10 @@ from cloakbrowser_use.service.page_interactor.keyboard import (
     interact_page_press,
     interact_page_type,
 )
+from cloakbrowser_use.service.page_interactor.occlusion import (
+    _find_blocker,
+    _resolve_actionable_ref_box,
+)
 from cloakbrowser_use.service.page_interactor.pointer import (
     _mouse_click_at,
     _perform_selector_click,
@@ -154,6 +158,7 @@ __all__ = [
     "_eval_on_selector",
     "_extract_cdp_eval_value",
     "_finalize_action",
+    "_find_blocker",
     "_focus_ref_or_selector",
     "_mouse_click_at",
     "_page_action_error_types",
@@ -162,6 +167,7 @@ __all__ = [
     "_remaining_ms",
     "_require_keyboard",
     "_require_mouse",
+    "_resolve_actionable_ref_box",
     "_resolve_drag_point",
     "_resolve_ref_box",
     "_resolve_upload_files",

@@ -10,13 +10,14 @@ from typing import TYPE_CHECKING
 from cloakbrowser_use.protocol.errors import (
     ElementNotActionableError,
 )
-from cloakbrowser_use.service.page_interactor.cdp import _require_keyboard, _resolve_ref_box
+from cloakbrowser_use.service.page_interactor.cdp import _require_keyboard
 from cloakbrowser_use.service.page_interactor.constants import _SELECT_ALL_KEY
 from cloakbrowser_use.service.page_interactor.context import (
     _capture_baseline,
     _finalize_action,
 )
 from cloakbrowser_use.service.page_interactor.errors import _run_selector_with_retry
+from cloakbrowser_use.service.page_interactor.occlusion import _resolve_actionable_ref_box
 
 if TYPE_CHECKING:
     from cloakbrowser_use.protocol.interaction import (
@@ -39,7 +40,12 @@ async def _focus_ref_or_selector(
     timeout_ms: int,
 ) -> dict[str, object]:
     if target.ref is not None:
-        entry, box = await _resolve_ref_box(ctx, target.ref)
+        entry, box = await _resolve_actionable_ref_box(
+            ctx,
+            target.ref,
+            force=force,
+            timeout_ms=timeout_ms,
+        )
         mouse = getattr(ctx.page, "mouse", None)
         if mouse is not None:
             await mouse.click(box.cx, box.cy)

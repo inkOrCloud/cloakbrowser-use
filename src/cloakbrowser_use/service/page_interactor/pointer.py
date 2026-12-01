@@ -16,7 +16,6 @@ from cloakbrowser_use.protocol.interaction import (
 from cloakbrowser_use.service.page_interactor.cdp import (
     _require_keyboard,
     _require_mouse,
-    _resolve_ref_box,
 )
 from cloakbrowser_use.service.page_interactor.constants import _DOUBLE_CLICK_COUNT
 from cloakbrowser_use.service.page_interactor.context import (
@@ -24,6 +23,7 @@ from cloakbrowser_use.service.page_interactor.context import (
     _finalize_action,
 )
 from cloakbrowser_use.service.page_interactor.errors import _run_selector_with_retry
+from cloakbrowser_use.service.page_interactor.occlusion import _resolve_actionable_ref_box
 
 if TYPE_CHECKING:
     from cloakbrowser_use.protocol.interaction import (
@@ -117,7 +117,12 @@ async def interact_page_click(
 
     target = options.target
     if target.ref is not None:
-        entry, box = await _resolve_ref_box(ctx, target.ref)
+        entry, box = await _resolve_actionable_ref_box(
+            ctx,
+            target.ref,
+            force=options.force,
+            timeout_ms=options.timeout_ms,
+        )
         await _mouse_click_at(ctx.page, box.cx, box.cy, options)
         target_meta: dict[str, object] = {
             "ref": entry.ref,
@@ -146,7 +151,12 @@ async def interact_page_hover(
 
     target = options.target
     if target.ref is not None:
-        entry, box = await _resolve_ref_box(ctx, target.ref)
+        entry, box = await _resolve_actionable_ref_box(
+            ctx,
+            target.ref,
+            force=options.force,
+            timeout_ms=options.timeout_ms,
+        )
         mouse = _require_mouse(ctx.page)
         await mouse.move(box.cx, box.cy)
         target_meta: dict[str, object] = {
