@@ -48,8 +48,11 @@ cbu daemon stop --json
 # Explicit session lifecycle (shared Chromium process by default, or isolated per-session process)
 cbu session create --session tab-a --mode launch_shared --json
 cbu session create --session work --mode launch_isolated --profile ./profiles/work --json
-cbu goto https://example.com --session work --json
-cbu page-info --session work --json
+cbu page goto https://example.com --session work --json
+cbu page info --session work --json
+cbu page state --session work --json
+cbu page dom --format tree --max-depth 6 --session work --json
+cbu page axtree --interactive-only --session work --json
 cbu tab list --session work --json
 cbu tab create https://news.ycombinator.com --session work --json
 cbu tab switch t1 --session work --json
@@ -68,6 +71,9 @@ from cloakbrowser_use import AgentClient
 with AgentClient.connect() as client:
     sess = client.session("explore")
     sess.goto("https://example.com")
+    print(sess.page_state().data)
+    print(sess.page_dom().data)
+    print(sess.page_axtree().data)
     tab2 = sess.create_tab("https://example.org")
     print(sess.list_tabs().data)
     sess.switch_tab("t1")
