@@ -20,6 +20,8 @@ Each `session_id` (defaulting to `"default"`) owns an **independent persistent C
 
 By default (Policy A), calling page/CDP actions without an explicit `session create` automatically creates and reuses the `"default"` session.
 
+`session info` reports a session's runtime status without taking the session lock or counting as an operation: `state` (`idle` / `busy` / `disconnected`), `connected`, `uptime_ms` / `idle_ms`, the active page, the session `config` (`cdp_url` for `cdp` sessions, `null` otherwise; proxy credentials are masked as `***`), and per-tab status (`url`, element-ref count and snapshot, pending/armed dialogs). Its payload is a superset of `session list` entries.
+
 ## Quick Start
 
 ### Using `uv`
@@ -78,6 +80,8 @@ cbu tab switch t1 --session work --json
 cbu tab close t2 --session work --json
 cbu cdp Browser.getVersion --session work --json
 cbu session list --json
+cbu session info --session work --json
+cbu session info --session work --no-tabs
 cbu session close --session work --json
 ```
 
@@ -114,6 +118,7 @@ with AgentClient.connect() as client:
     print(sess.list_tabs().data)
     sess.switch_tab("t1")
     print(sess.page_info().data)
+    print(sess.info().data)  # state, connected, config (incl. cdp_url), tabs
     sess.close()
 ```
 
