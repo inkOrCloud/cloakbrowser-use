@@ -8,6 +8,8 @@
 |------|---------|
 | Test file | `.venv/bin/pytest tests/test_tabs.py` |
 | Full test suite | `.venv/bin/pytest` |
+| Fake-driver tests only | `.venv/bin/pytest -m "not e2e"` |
+| Browser E2E only | `.venv/bin/pytest tests/e2e` |
 | Lint file | `.venv/bin/ruff check path/to/file.py` |
 | Format check file | `.venv/bin/ruff format --check path/to/file.py` |
 | Run CLI | `PYTHONPATH=src .venv/bin/python -m cloakbrowser_use info --json` |
@@ -28,6 +30,7 @@
 | Element ref registry | `src/cloakbrowser_use/service/element_refs.py` |
 | Agent SDK, transports & CLI | `src/cloakbrowser_use/interaction/` |
 | Test fakes | `tests/fakes/` |
+| Real-browser E2E tests | `tests/e2e/` |
 
 ## Key Conventions
 - Keep `src/cloakbrowser_use/protocol/` and `src/cloakbrowser_use/interaction/` free of `cloakbrowser` and `playwright` imports.
@@ -46,3 +49,4 @@
 - Add new page CLI commands under `cbu page <subcommand>` (`src/cloakbrowser_use/interaction/cli/`) while keeping `cbu goto` and `cbu page-info` as backwards-compatible aliases.
 - Use `tempfile.TemporaryDirectory(prefix="cbu_")` for Unix socket paths in tests to stay under Linux's 108-byte `AF_UNIX` limit.
 - Keep git commits atomic by logical module or feature.
+- Keep E2E tests in `tests/e2e/` single-Chromium: the CloakBrowser license allows one running process, so use the module-scoped `client` fixture, one `humanize` value per module, and run launch_isolated/cdp sessions sequentially.

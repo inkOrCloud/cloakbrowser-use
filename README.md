@@ -129,6 +129,17 @@ ruff check .
 ruff format --check .
 ```
 
+### Browser E2E Tests
+
+`tests/e2e/` drives a **real CloakBrowser kernel** against a local fixture site (`tests/e2e/site/`): navigation, tabs, DOM/AX snapshots, forms, uploads, humanized pointer input, dialogs, screenshots, session modes (shared / isolated / cdp), raw CDP and the `cbu` CLI with a detached daemon.
+
+```bash
+.venv/bin/pytest tests/e2e          # E2E only
+.venv/bin/pytest -m "not e2e"       # fast fake-driver suite only
+```
+
+> The CloakBrowser Pro license allows **one running Chromium process at a time**. Every E2E module owns the runtime exclusively and releases it on exit, so do not run E2E tests in parallel (no `pytest-xdist`) or while another CloakBrowser is open. A crashed browser frees its seat after about 4 minutes.
+
 ## Project Structure
 
 Every `.py` file under `src/` and `tests/` stays at or below 350 lines; large modules are split into packages that re-export their original public names.
@@ -165,6 +176,7 @@ Every `.py` file under `src/` and `tests/` stays at or below 350 lines; large mo
     ├── service/
     ├── page_inspection/
     ├── page_interaction/
+    ├── e2e/                       # real CloakBrowser E2E tests + local fixture site
     ├── test_daemon_e2e.py
     └── test_tabs.py
 ```
