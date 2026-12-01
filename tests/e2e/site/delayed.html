@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CBU Delayed</title></head>
+<body>
+  <div id="status">loading</div>
+  <script>
+    setTimeout(() => {
+      const el = document.createElement('div');
+      el.id = 'appeared';
+      el.textContent = 'Appeared after delay';
+      document.body.appendChild(el);
+      document.getElementById('status').textContent = 'ready';
+    }, 600);
+  </script>
+</body>
+</html>

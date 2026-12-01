@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CBU Forms</title></head>
+<body>
+  <form id="form" method="post" action="/submit" enctype="multipart/form-data">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text">
+    <label for="bio">Bio</label>
+    <textarea id="bio" name="bio"></textarea>
+    <label for="country">Country</label>
+    <select id="country" name="country">
+      <option value="us">United States</option>
+      <option value="cn">China</option>
+      <option value="jp">Japan</option>
+    </select>
+    <select id="tags" name="tags" multiple>
+      <option value="a">Alpha</option>
+      <option value="b">Beta</option>
+      <option value="c">Gamma</option>
+    </select>
+    <label><input id="agree" name="agree" type="checkbox" value="yes"> Agree</label>
+    <label><input id="plan-free" name="plan" type="radio" value="free"> Free</label>
+    <label><input id="plan-pro" name="plan" type="radio" value="pro"> Pro</label>
+    <input id="resume" name="resume" type="file">
+    <button id="submit" type="submit">Submit</button>
+  </form>
+  <input id="keys" type="text">
+  <pre id="keylog"></pre>
+  <script>
+    const keys = document.getElementById('keys');
+    keys.addEventListener('keydown', (e) => {
+      document.getElementById('keylog').textContent += e.key + ',';
+    });
+    document.getElementById('resume').addEventListener('change', (e) => {
+      document.title = 'picked:' + Array.from(e.target.files).map((f) => f.name).join('|');
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CBU Dialogs</title></head>
+<body>
+  <button id="alert" type="button" onclick="window.result = 'alert-done'; alert('hello alert'); window.result = 'alert-closed'">Alert</button>
+  <button id="confirm" type="button" onclick="window.result = String(confirm('are you sure?'))">Confirm</button>
+  <button id="prompt" type="button" onclick="window.result = String(prompt('your name?', 'anon'))">Prompt</button>
+</body>
+</html>

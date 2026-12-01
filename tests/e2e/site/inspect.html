@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CBU Inspect</title></head>
+<body>
+  <main id="main" aria-label="Main area">
+    <h1>Inspect Page</h1>
+    <nav><a href="/page2.html">Next</a></nav>
+    <button id="plain" type="button">Plain Button</button>
+    <input id="email" type="email" placeholder="you@example.com" aria-label="Email address">
+    <div id="host"></div>
+    <iframe id="child" title="child frame" srcdoc="<button id='inner'>Inner Button</button>"></iframe>
+  </main>
+  <script>
+    const root = document.getElementById('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button id="shadow-btn" type="button">Shadow Button</button>';
+    root.getElementById('shadow-btn').addEventListener('click', () => { document.title = 'shadow-clicked'; });
+  </script>
+</body>
+</html>
