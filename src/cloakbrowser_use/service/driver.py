@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 from uuid import uuid4
 
@@ -18,6 +18,7 @@ from cloakbrowser_use.protocol.errors import (
     TabNotFoundError,
 )
 from cloakbrowser_use.protocol.session import SessionMode, TabInfo
+from cloakbrowser_use.service.dialog_manager import DialogManager
 from cloakbrowser_use.service.element_refs import ElementRefRegistry
 from cloakbrowser_use.service.page_inspector import (
     PageInspectContext,
@@ -25,10 +26,44 @@ from cloakbrowser_use.service.page_inspector import (
     collect_page_dom,
     collect_page_state,
 )
+from cloakbrowser_use.service.page_interactor import (
+    PageInteractContext,
+    interact_page_back,
+    interact_page_check,
+    interact_page_click,
+    interact_page_dialog,
+    interact_page_drag,
+    interact_page_fill,
+    interact_page_forward,
+    interact_page_hover,
+    interact_page_press,
+    interact_page_reload,
+    interact_page_screenshot,
+    interact_page_scroll,
+    interact_page_select,
+    interact_page_type,
+    interact_page_upload,
+    interact_page_wait,
+)
 
 if TYPE_CHECKING:
     from types import ModuleType
 
+    from cloakbrowser_use.protocol.interaction import (
+        CheckOptions,
+        ClickOptions,
+        DialogOptions,
+        DragOptions,
+        FillOptions,
+        HoverOptions,
+        PressOptions,
+        ScreenshotOptions,
+        ScrollOptions,
+        SelectOptions,
+        TypeOptions,
+        UploadOptions,
+        WaitOptions,
+    )
     from cloakbrowser_use.protocol.page import (
         AxTreeOptions,
         DomSnapshotOptions,
@@ -169,6 +204,57 @@ class BrowserConnectionProtocol(Protocol):
     def resolve_ref(self, ref: str) -> ElementRefEntry:
         """Resolve an active-tab element ref from the latest snapshot."""
 
+    async def page_click(self, options: ClickOptions) -> dict[str, object]:
+        """Click an element ref, selector, or coordinates."""
+
+    async def page_hover(self, options: HoverOptions) -> dict[str, object]:
+        """Hover over an element ref, selector, or coordinates."""
+
+    async def page_scroll(self, options: ScrollOptions | None = None) -> dict[str, object]:
+        """Scroll the active page, container, or target element into view."""
+
+    async def page_fill(self, options: FillOptions) -> dict[str, object]:
+        """Fill an input element identified by ref or selector."""
+
+    async def page_type(self, options: TypeOptions) -> dict[str, object]:
+        """Type text into an optional target element or focused element."""
+
+    async def page_press(self, options: PressOptions) -> dict[str, object]:
+        """Press a key or key shortcut."""
+
+    async def page_select(self, options: SelectOptions) -> dict[str, object]:
+        """Select option(s) inside a select element."""
+
+    async def page_check(self, options: CheckOptions) -> dict[str, object]:
+        """Check a checkbox or radio element."""
+
+    async def page_uncheck(self, options: CheckOptions) -> dict[str, object]:
+        """Uncheck a checkbox element."""
+
+    async def page_back(self) -> dict[str, object]:
+        """Navigate back in history on the active tab."""
+
+    async def page_forward(self) -> dict[str, object]:
+        """Navigate forward in history on the active tab."""
+
+    async def page_reload(self) -> dict[str, object]:
+        """Reload the active tab."""
+
+    async def page_wait(self, options: WaitOptions) -> dict[str, object]:
+        """Wait for a duration, selector state, text, URL, or load state."""
+
+    async def page_screenshot(self, options: ScreenshotOptions | None = None) -> dict[str, object]:
+        """Capture a viewport, full-page, or element screenshot."""
+
+    async def page_upload(self, options: UploadOptions) -> dict[str, object]:
+        """Attach one or more local files to a file input element."""
+
+    async def page_drag(self, options: DragOptions) -> dict[str, object]:
+        """Drag from a source target to a destination target."""
+
+    async def page_dialog(self, options: DialogOptions | None = None) -> dict[str, object]:
+        """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
+
     async def send_cdp(
         self,
         method: str,
@@ -240,6 +326,17 @@ def _import_async_playwright() -> ModuleType:
         raise CloakBrowserNotInstalledError(pkg_name) from exc
 
 
+async def _maybe_patch_cdp_browser(browser: BrowserProtocol) -> None:
+    try:
+        cb_human = importlib.import_module("cloakbrowser.human")
+    except ImportError:
+        return
+    patch_browser_async = getattr(cb_human, "patch_browser_async", None)
+    resolve_config = getattr(cb_human, "resolve_config", None)
+    if callable(patch_browser_async) and callable(resolve_config):
+        await patch_browser_async(browser, resolve_config("default"))
+
+
 def _is_browser_alive(browser: BrowserProtocol) -> bool:
     is_connected = getattr(browser, "is_connected", None)
     if callable(is_connected):
@@ -265,6 +362,7 @@ class CloakBrowserConnection:
         self._next_tab_seq = 1
         self._cdp_sessions: dict[int, CDPSessionProtocol] = {}
         self._ref_registry = ElementRefRegistry()
+        self._dialog_manager = DialogManager()
 
     @property
     def browser_id(self) -> str:
@@ -301,6 +399,7 @@ class CloakBrowserConnection:
         self._next_tab_seq += 1
         self._tabs[tab_id] = page
         self._page_to_tab[page_key] = tab_id
+        self._dialog_manager.attach_page(tab_id, page)
         if self._active_tab_id is not None:
             self._tab_history.insert(0, tab_id)
         else:
@@ -325,6 +424,7 @@ class CloakBrowserConnection:
             page_key = id(dead_page)
             self._page_to_tab.pop(page_key, None)
             self._ref_registry.clear_tab(tid)
+            self._dialog_manager.clear_tab(tid)
             if tid in self._tab_history:
                 self._tab_history.remove(tid)
             cdp = self._cdp_sessions.pop(page_key, None)
@@ -439,6 +539,97 @@ class CloakBrowserConnection:
             raise ElementNotFoundError(ref)
         return self._ref_registry.resolve(self._active_tab_id, ref)
 
+    def _snapshot_page_ids(self) -> set[int]:
+        context = self._require_context()
+        return {id(page) for page in context.pages if not page.is_closed()}
+
+    async def _sync_new_tabs(self, before_ids: set[int]) -> list[str]:
+        ordered = await self._sync_tabs()
+        return [tab_id for tab_id, page in ordered if id(page) not in before_ids]
+
+    async def _interact_context(self) -> PageInteractContext:
+        tab_id, page = await self._ensure_active_tab()
+        return PageInteractContext(
+            tab_id=tab_id,
+            page=page,
+            send_cdp=self.send_cdp,
+            ref_registry=self._ref_registry,
+            snapshot_page_ids=self._snapshot_page_ids,
+            sync_new_tabs=self._sync_new_tabs,
+            browser_id=self._browser_id,
+            connection_id=self._connection_id,
+            dialog_manager=self._dialog_manager,
+        )
+
+    async def page_click(self, options: ClickOptions) -> dict[str, object]:
+        """Click an element ref, CSS selector, or viewport coordinates."""
+        return await interact_page_click(await self._interact_context(), options)
+
+    async def page_hover(self, options: HoverOptions) -> dict[str, object]:
+        """Hover over an element ref, CSS selector, or viewport coordinates."""
+        return await interact_page_hover(await self._interact_context(), options)
+
+    async def page_scroll(self, options: ScrollOptions | None = None) -> dict[str, object]:
+        """Scroll the active page, container, or element into view."""
+        return await interact_page_scroll(await self._interact_context(), options)
+
+    async def page_fill(self, options: FillOptions) -> dict[str, object]:
+        """Fill an input element identified by ref or selector."""
+        return await interact_page_fill(await self._interact_context(), options)
+
+    async def page_type(self, options: TypeOptions) -> dict[str, object]:
+        """Type text into an optional target element or currently focused element."""
+        return await interact_page_type(await self._interact_context(), options)
+
+    async def page_press(self, options: PressOptions) -> dict[str, object]:
+        """Press a key or key shortcut."""
+        return await interact_page_press(await self._interact_context(), options)
+
+    async def page_select(self, options: SelectOptions) -> dict[str, object]:
+        """Select option(s) inside a <select> element."""
+        return await interact_page_select(await self._interact_context(), options)
+
+    async def page_check(self, options: CheckOptions) -> dict[str, object]:
+        """Idempotently check a checkbox or radio input."""
+        return await interact_page_check(await self._interact_context(), options)
+
+    async def page_uncheck(self, options: CheckOptions) -> dict[str, object]:
+        """Idempotently uncheck a checkbox input."""
+        uncheck_options = replace(options, checked=False) if options.checked else options
+        return await interact_page_check(await self._interact_context(), uncheck_options)
+
+    async def page_back(self) -> dict[str, object]:
+        """Navigate back in history on the active tab."""
+        return await interact_page_back(await self._interact_context())
+
+    async def page_forward(self) -> dict[str, object]:
+        """Navigate forward in history on the active tab."""
+        return await interact_page_forward(await self._interact_context())
+
+    async def page_reload(self) -> dict[str, object]:
+        """Reload the active tab."""
+        return await interact_page_reload(await self._interact_context())
+
+    async def page_wait(self, options: WaitOptions) -> dict[str, object]:
+        """Wait for a duration, selector state, text, URL, or load state."""
+        return await interact_page_wait(await self._interact_context(), options)
+
+    async def page_screenshot(self, options: ScreenshotOptions | None = None) -> dict[str, object]:
+        """Capture a viewport, full-page, or element screenshot."""
+        return await interact_page_screenshot(await self._interact_context(), options)
+
+    async def page_upload(self, options: UploadOptions) -> dict[str, object]:
+        """Attach one or more local files to a file input element."""
+        return await interact_page_upload(await self._interact_context(), options)
+
+    async def page_drag(self, options: DragOptions) -> dict[str, object]:
+        """Drag from a source target to a destination target."""
+        return await interact_page_drag(await self._interact_context(), options)
+
+    async def page_dialog(self, options: DialogOptions | None = None) -> dict[str, object]:
+        """Inspect, accept, dismiss, or arm handling for JavaScript dialogs."""
+        return await interact_page_dialog(await self._interact_context(), options)
+
     async def send_cdp(
         self,
         method: str,
@@ -514,6 +705,7 @@ class CloakBrowserConnection:
         page_key = id(page)
         self._page_to_tab.pop(page_key, None)
         self._ref_registry.clear_tab(target_id)
+        self._dialog_manager.clear_tab(target_id)
         if target_id in self._tab_history:
             self._tab_history.remove(target_id)
 
@@ -552,6 +744,7 @@ class CloakBrowserConnection:
         """Close or detach browser resources according to connection mode."""
         await self._detach_cdp_sessions()
         self._ref_registry.clear_all()
+        self._dialog_manager.clear_all()
         self._tabs.clear()
         self._page_to_tab.clear()
         self._tab_history.clear()
@@ -569,9 +762,12 @@ class CloakBrowserConnection:
             self._context = None
 
         if self._browser is not None:
-            try:
-                await self._browser.close()
-            finally:
+            if self._mode is not SessionMode.CDP:
+                try:
+                    await self._browser.close()
+                finally:
+                    self._browser = None
+            else:
                 self._browser = None
 
         if self._playwright is not None:
@@ -663,6 +859,8 @@ class CloakBrowserDriver:
         playwright: PlaywrightInstanceProtocol = await pw_module.async_playwright().start()
         try:
             browser = await playwright.chromium.connect_over_cdp(str(config.cdp_url))
+            if config.humanize:
+                await _maybe_patch_cdp_browser(browser)
             contexts = browser.contexts
             context = contexts[0] if contexts else await browser.new_context()
         except Exception:
