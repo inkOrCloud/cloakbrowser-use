@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -31,6 +32,7 @@ from cloakbrowser_use.service.page_interactor import (
     interact_page_click,
     interact_page_dialog,
     interact_page_drag,
+    interact_page_eval,
     interact_page_fill,
     interact_page_forward,
     interact_page_hover,
@@ -52,6 +54,7 @@ if TYPE_CHECKING:
         ClickOptions,
         DialogOptions,
         DragOptions,
+        EvalOptions,
         FillOptions,
         HoverOptions,
         PressOptions,
@@ -80,6 +83,9 @@ _NAV_LINK_NODE_ID = 20
 _FILE_INPUT_NODE_ID = 21
 _FAKE_PNG_BYTES = b"\x89PNG\r\n\x1a\nfake-png-bytes"
 _FAKE_JPEG_BYTES = b"\xff\xd8\xff\xe0fake-jpeg-bytes"
+_UNSET = object()
+_LONG_EVAL_LEN = 65_000
+_EVAL_SLEEP_S = 0.2
 _SCROLL_WIDTH = 1280.0
 _SCROLL_HEIGHT = 2000.0
 _VIEWPORT_WIDTH = 1280
@@ -352,6 +358,21 @@ class _FakeLocator:
             raise RuntimeError(msg)
         image_type = str(kwargs.get("type", "png"))
         return _FAKE_JPEG_BYTES if image_type == "jpeg" else _FAKE_PNG_BYTES
+
+    async def evaluate(
+        self,
+        expression: str,
+        arg: object = _UNSET,
+        *,
+        timeout: int = 10000,
+    ) -> object:
+        """Evaluate synthetic JS expression against the fake located element."""
+        _ = timeout
+        node_id = self._page.selector_to_node.get(self._selector)
+        if node_id is None:
+            msg = f"Selector not found: {self._selector}"
+            raise RuntimeError(msg)
+        return await self._page.run_synthetic_eval(expression, arg, node_id=node_id)
 
 
 class ElementNotStableError(RuntimeError):
@@ -787,8 +808,8 @@ class FakePage:
             msg = f"Load state '{state}' timed out"
             raise TimeoutError(msg)
 
-    async def evaluate(self, expression: str) -> object:
-        """Evaluate synthetic scrollTo, readyState, innerText, or full page state."""
+    async def evaluate(self, expression: str, arg: object = _UNSET) -> object:
+        """Evaluate synthetic scrollTo, readyState, innerText, or test JS expressions."""
         if "window.scrollTo(0, 0)" in expression:
             self.scroll_y = 0.0
             return True
@@ -799,29 +820,76 @@ class FakePage:
             return self.ready_state
         if expression.strip() == "() => (document.body && document.body.innerText) || ''":
             return self.body_text
-        return {
-            "ready_state": self.ready_state,
-            "visibility_state": self.visibility_state,
-            "has_focus": self.has_focus,
-            "lang": self.lang,
-            "charset": self.charset,
-            "device_pixel_ratio": 2.0,
-            "inner_width": _VIEWPORT_WIDTH,
-            "inner_height": _VIEWPORT_HEIGHT,
-            "scroll_x": self.scroll_x,
-            "scroll_y": self.scroll_y,
-            "scroll_width": _SCROLL_WIDTH,
-            "scroll_height": _SCROLL_HEIGHT,
-            "active_element": {
-                "tag": "input",
-                "id": "search",
-                "name": "q",
-                "role": "searchbox",
-                "type": "text",
-                "is_editable": True,
-                "text": None,
-            },
-        }
+        if "documentElement" in expression and "readyState" in expression:
+            return {
+                "ready_state": self.ready_state,
+                "visibility_state": self.visibility_state,
+                "has_focus": self.has_focus,
+                "lang": self.lang,
+                "charset": self.charset,
+                "device_pixel_ratio": 2.0,
+                "inner_width": _VIEWPORT_WIDTH,
+                "inner_height": _VIEWPORT_HEIGHT,
+                "scroll_x": self.scroll_x,
+                "scroll_y": self.scroll_y,
+                "scroll_width": _SCROLL_WIDTH,
+                "scroll_height": _SCROLL_HEIGHT,
+                "active_element": {
+                    "tag": "input",
+                    "id": "search",
+                    "name": "q",
+                    "role": "searchbox",
+                    "type": "text",
+                    "is_editable": True,
+                    "text": None,
+                },
+            }
+        return await self.run_synthetic_eval(expression, arg)
+
+    async def run_synthetic_eval(
+        self,
+        expression: str,
+        arg: object = _UNSET,
+        *,
+        node_id: int | None = None,
+    ) -> object:
+        """Execute synthetic JS evaluation rules for unit/CLI tests."""
+        if "sleep:" in expression:
+            await asyncio.sleep(_EVAL_SLEEP_S)
+            return "slept"
+        return self._eval_sync_js(expression, arg, node_id=node_id)
+
+    def _eval_sync_js(
+        self,
+        expression: str,
+        arg: object = _UNSET,
+        *,
+        node_id: int | None = None,
+    ) -> object:
+        if "throw:" in expression:
+            msg = "ReferenceError: boom"
+            raise RuntimeError(msg)
+        result: object = {"expression": expression, "node_id": node_id}
+        if "non_serializable" in expression:
+            result = object()
+        elif "nav:" in expression:
+            target = expression.split("nav:", 1)[1].strip(" ;'\")")
+            self._url = target
+            self._title = f"Title for {target}"
+            result = target
+        elif "long-65k" in expression:
+            result = "x" * _LONG_EVAL_LEN
+        elif "echo" in expression:
+            result = {"echo": None if arg is _UNSET else arg, "has_arg": arg is not _UNSET}
+        elif "el.text" in expression or "innerText" in expression:
+            result = "Submit" if node_id == _SUBMIT_BTN_NODE_ID else f"node-{node_id}"
+        elif "el.tagName" in expression:
+            result = "BUTTON" if node_id == _SUBMIT_BTN_NODE_ID else "INPUT"
+        elif "document.title" in expression:
+            result = self._title
+        elif "location.href" in expression:
+            result = self._url
+        return result
 
     def _apply_select(
         self,
@@ -918,6 +986,8 @@ class FakePage:
                     }
                 }
             }
+        if "__target = this" in fn_decl:
+            return self._eval_cdp_expression(fn_decl, params.get("arguments"), node_id=node_id)
         raw_args = params.get("arguments")
         criteria = (
             raw_args[0].get("value")
@@ -941,6 +1011,30 @@ class FakePage:
             }
         }
 
+    def _eval_cdp_expression(
+        self,
+        expression: str,
+        raw_args: object = None,
+        *,
+        node_id: int | None = None,
+    ) -> dict[str, object]:
+        if "throw:" in expression:
+            return {
+                "exceptionDetails": {
+                    "text": "Uncaught",
+                    "exception": {"description": "ReferenceError: boom"},
+                }
+            }
+        if "undefined_result" in expression:
+            return {"result": {"type": "undefined"}}
+        if "non_serializable" in expression:
+            return {"result": {"type": "object", "description": "Window"}}
+        arg: object = _UNSET
+        if isinstance(raw_args, list) and raw_args and isinstance(raw_args[0], dict):
+            arg = raw_args[0].get("value")
+        val = self._eval_sync_js(expression, arg, node_id=node_id)
+        return {"result": {"type": type(val).__name__, "value": val}}
+
     def _inspect_page_action_cdp(
         self,
         method: str,
@@ -955,6 +1049,8 @@ class FakePage:
         if method == "Page.handleJavaScriptDialog":
             self.cdp_dialog_calls.append(dict(raw_params))
             return {}
+        if method == "Runtime.evaluate":
+            return self._eval_cdp_expression(str(raw_params.get("expression", "")))
         return None
 
     def inspect_cdp(
@@ -1258,6 +1354,10 @@ class FakeBrowserConnection:
     async def page_dialog(self, options: DialogOptions | None = None) -> dict[str, object]:
         """Inspect, accept, dismiss, or arm handling for fake JS dialogs."""
         return await interact_page_dialog(await self._interact_context(), options)
+
+    async def page_eval(self, options: EvalOptions) -> dict[str, object]:
+        """Evaluate JavaScript expression or function on the active fake tab."""
+        return await interact_page_eval(await self._interact_context(), options)
 
     async def send_cdp(
         self,

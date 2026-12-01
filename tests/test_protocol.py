@@ -36,6 +36,8 @@ from cloakbrowser_use.protocol import (
     ElementTarget,
     ErrorCode,
     ErrorDetail,
+    EvalError,
+    EvalOptions,
     FillOptions,
     FrameInfo,
     HoverOptions,
@@ -395,3 +397,38 @@ def test_phase2b_protocol_options_roundtrip_and_validation() -> None:
     ):
         with pytest.raises(InvalidRequestError):
             fn(payload)
+
+
+def test_eval_options_and_error_contract() -> None:
+    """Verify EvalOptions roundtrip (including explicit null arg) and EvalError."""
+    opts = EvalOptions(
+        expression="(arg) => arg",
+        arg={"k": "v"},
+        target=ElementTarget(ref="e1"),
+        await_promise=False,
+    )
+    assert opts.has_arg is True
+    assert EvalOptions.from_dict(opts.to_dict()) == opts
+
+    explicit_null = EvalOptions.from_dict({"expression": "(a) => a", "arg": None})
+    assert explicit_null.has_arg is True
+    assert explicit_null.arg is None
+    assert "arg" in explicit_null.to_dict()
+
+    no_arg = EvalOptions.from_dict({"expression": "() => 1"})
+    assert no_arg.has_arg is False
+    assert "arg" not in no_arg.to_dict()
+
+    for bad in (
+        {"expression": "   "},
+        {"expression": "() => 1", "x": 10.0, "y": 20.0},
+        {"expression": "() => 1", "timeout_ms": 0},
+    ):
+        with pytest.raises(InvalidRequestError):
+            EvalOptions.from_dict(bad)
+
+    with pytest.raises(InvalidRequestError):
+        EvalOptions(expression="(a) => a", arg=object())
+
+    err = EvalError("ReferenceError: x is not defined")
+    assert err.code is ErrorCode.EVAL_ERROR

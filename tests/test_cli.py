@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import io
 import json
 import tempfile
 import threading
@@ -491,3 +492,68 @@ def test_cli_page_phase2b_commands(
 
             assert cli.main(["--socket", sock, "page", "dialog", "status"]) == 0
             assert "dialog: action=status" in capsys.readouterr().out
+
+
+def test_cli_page_eval_command(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify `cbu page eval` inline, --arg, --ref, --file, --stdin, and error paths."""
+    driver = FakeBrowserDriver()
+    service = BrowserService(driver=driver)
+    js_file = tmp_path / "script.js"
+    js_file.write_text("(arg) => ({echo: arg})", encoding="utf-8")
+
+    with tempfile.TemporaryDirectory(prefix="cbu_") as tmpdir:
+        socket_path = Path(tmpdir) / "d.sock"
+        sock = str(socket_path)
+        with _running_daemon(service, socket_path):
+            assert (
+                cli.main(["--socket", sock, "page", "goto", "https://eval-cli.test", "--json"]) == 0
+            )
+            assert (
+                cli.main(["--socket", sock, "page", "axtree", "--interactive-only", "--json"]) == 0
+            )
+            capsys.readouterr()
+
+            assert cli.main(["--socket", sock, "page", "eval", "document.title"]) == 0
+            eval_text = capsys.readouterr().out
+            assert 'result (string): "Title for https://eval-cli.test"' in eval_text
+
+            assert (
+                cli.main(
+                    [
+                        "--socket",
+                        sock,
+                        "page",
+                        "eval",
+                        "--file",
+                        str(js_file),
+                        "--arg",
+                        '{"k": 2}',
+                        "--json",
+                    ]
+                )
+                == 0
+            )
+            file_payload = json.loads(capsys.readouterr().out)
+            assert file_payload["data"]["result"] == {"echo": {"k": 2}, "has_arg": True}
+
+            monkeypatch.setattr("sys.stdin", io.StringIO("() => location.href"))
+            assert cli.main(["--socket", sock, "page", "eval", "--stdin", "--json"]) == 0
+            stdin_payload = json.loads(capsys.readouterr().out)
+            assert stdin_payload["data"]["result"] == "https://eval-cli.test"
+
+            assert (
+                cli.main(
+                    ["--socket", sock, "page", "eval", "el.innerText", "--ref", "e1", "--json"]
+                )
+                == 0
+            )
+            ref_payload = json.loads(capsys.readouterr().out)
+            assert ref_payload["data"]["result"] == "Submit"
+
+            assert cli.main(["--socket", sock, "page", "eval", "--json"]) == 1
+            bad_payload = json.loads(capsys.readouterr().out)
+            assert bad_payload["error"]["code"] == "INVALID_REQUEST"
